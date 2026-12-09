@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { LoginPortal } from './components/Auth/LoginPortal'
+import { AppShell } from './components/Layout/AppShell'
+import { ToastBanner } from './components/Layout/ToastBanner'
+import { resolveKepalaBps } from './lib/constants'
+import { repository } from './lib/repository'
+import { supabase } from './lib/supabase'
+import { useAutoTheme } from './lib/theme'
+import { AttendanceModule } from './modules/AttendanceModule'
+import { ArchiveModule } from './modules/ArchiveModule'
+import { RequestModule } from './modules/RequestModule'
+import { AdminSpklModule } from './modules/AdminSpklModule'
+import { SptplModule } from './modules/SptplModule'
+import type {
+  AdminUser,
+  LaporanLembur,
+  NavTabId,
+  Pegawai,
+  PermintaanLembur,
+  SptplArsip,
+  ToastMessage,
+} from './types'
+
+const PEGAWAI_SESSION_KEY = 'bps_lembur_logged_in_pegawai_id'
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<NavTabId>('absensi')
+  const [pegawaiList, setPegawaiList] = useState<Pegawai[]>([])
+  const [permintaanList, setPermintaanList] = useState<PermintaanLembur[]>([])
+  const [laporanList, setLaporanList] = useState<LaporanLembur[]>([])
+  const [sptplList, setSptplList] = useState<SptplArsip[]>([])
+  const [loggedInPegawai, setLoggedInPegawai] = useState<Pegawai | null>(null)
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null)
+  const [sessionReady, setSessionReady] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [toasts, setToasts] = useState<ToastMessage[]>([])
+
+  const theme = useAutoTheme()
+  const isLiveSupabase = repository.isLiveSupabase()
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id))
+  }, [])
+
+  const notify = useCallback(
+    (type: 'success' | 'error' | 'info', title: string, description?: string) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      setToasts((prev) => [...prev.slice(-2), { id, type, title, description }])
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id))
+      }, 5000)
+    },
+    []
+  )
+
+  const refreshAllData = useCallback(async () => {
+    setLoadError(null)
+    try {
+      const [pegawai, permintaan, laporan, sptpl] = await Promise.all([
+        repository.listPegawai(),
+        repository.listPermintaanLembur(),
+        repository.listLaporanLembur(),
+        repository.listSptplArsip(),
+      ])
+      setPegawaiList(pegawai)
+      setPermintaanList(permintaan)
+      setLaporanList(laporan)
+      setSptplList(sptpl)
+
+      try {
+        const savedPegawaiId = sessionStorage.getItem(PEGAWAI_SESSION_KEY)
+        if (savedPegawaiId) {
+          const matched = pegawai.find((p) => p.id === savedPegawaiId) ?? null
+          setLoggedInPegawai(matched)
+          if (!matched) {
+            sessionStorage.removeItem(PEGAWAI_SESSION_KEY)
+            sessionStorage.removeItem('bps_lembur_verified_pegawai_id')
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Periksa koneksi Supabase dan skema tabel.'
+      setLoadError(msg)
+      notify('error', 'Gagal Memuat Data Supabase', msg)
+    } finally {
+      setLoading(false)
+    }
+  }, [notify])
+
+  useEffect(() => {
+    void Promise.all([
+      refreshAllData(),
+      repository.getAdminSession().then((sessionUser) => {
+        setAdminUser(sessionUser)
+      }),
+    ]).finally(() => {
+      setSessionReady(true)
+    })
+
+    if (!supabase) return
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        setAdminUser({
+          id: session.user.id,
+          email: session.user.email ?? 'admin@bpskuansing.go.id',
+        })
+      } else {
+        setAdminUser(null)
+      }
+    })
+    return () => subscription.unsubscribe()
+  }, [refreshAllData])
+
+  const handlePegawaiLogin = (pegawai: Pegawai) => {
+    setLoggedInPegawai(pegawai)
+    try {
+      sessionStorage.setItem(PEGAWAI_SESSION_KEY, pegawai.id)
+    } catch {
+      // ignore
+    }
+    setActiveTab('absensi')
+    notify(
+      'success',
+      `Selamat datang, ${pegawai.nama}`,
+      `${pegawai.status_kepegawaian} • Gol. ${pegawai.golongan} • ${pegawai.jabatan}`
+    )
+  }
+
+  const handleAdminLogin = (user: AdminUser) => {
+    setAdminUser(user)
+    setActiveTab('admin')
+    notify('success', 'Berhasil Masuk sebagai Admin / TU', user.email)
+  }
+
+  const handleSignOutAll = async () => {
+    if (adminUser) {
+      await repository.signOutAdmin()
+    }
+    setAdminUser(null)
+    setLoggedInPegawai(null)
+    try {
+      sessionStorage.removeItem(PEGAWAI_SESSION_KEY)
+      sessionStorage.removeItem('bps_lembur_verified_pegawai_id')
+    } catch {
+      // ignore
+    }
+    setActiveTab('absensi')
+    notify('info', 'Anda telah keluar', 'Silakan masuk kembali untuk mengakses aplikasi.')
+  }
+
+  const isAuthenticated = Boolean(loggedInPegawai || adminUser)
+  const pendingCount = permintaanList.filter((p) => p.status === 'menunggu').length
+  const kepalaBps = useMemo(() => resolveKepalaBps(pegawaiList), [pegawaiList])
+
+  if (!sessionReady) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center p-6">
+        <div className="liquid-glass rounded-2xl px-6 py-4 text-sm font-medium">
+          Memuat Sistem Lembur BPS Kabupaten Kuantan Singingi...
+        </div>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <LoginPortal
+          pegawaiList={pegawaiList}
+          loadingPegawai={loading}
+          loadError={loadError}
+          isLiveSupabase={isLiveSupabase}
+          theme={theme}
+          onRetryLoad={() => void refreshAllData()}
+          onPegawaiLogin={handlePegawaiLogin}
+          onAdminLogin={handleAdminLogin}
+        />
+        <ToastBanner toasts={toasts} onDismiss={dismissToast} />
+      </>
+    )
+  }
+
+  return (
+    <>
+      <AppShell
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        pendingCount={pendingCount}
+        isLiveSupabase={isLiveSupabase}
+        loggedInPegawai={loggedInPegawai}
+        adminUser={adminUser}
+        theme={theme}
+        onSignOut={handleSignOutAll}
+      >
+        {activeTab === 'absensi' && (
+          <AttendanceModule
+            loggedInPegawai={loggedInPegawai}
+            pegawaiList={pegawaiList}
+            laporanList={laporanList}
+            kepalaBps={kepalaBps}
+            isLiveSupabase={isLiveSupabase}
+            onRefresh={refreshAllData}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'arsip' && (
+          <ArchiveModule
+            laporanList={laporanList}
+            kepalaBps={kepalaBps}
+            loading={loading}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'permintaan' && (
+          <RequestModule
+            pegawaiList={pegawaiList}
+            permintaanList={permintaanList}
+            kepalaBps={kepalaBps}
+            onRefresh={refreshAllData}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'admin' && (
+          <AdminSpklModule
+            adminUser={adminUser}
+            isLiveSupabase={isLiveSupabase}
+            pegawaiList={pegawaiList}
+            permintaanList={permintaanList}
+            kepalaBps={kepalaBps}
+            onAuthenticated={(user) => {
+              setAdminUser(user)
+              notify('success', 'Berhasil Masuk Admin', user.email)
+            }}
+            onRefresh={refreshAllData}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'sptpl' && (
+          <SptplModule
+            adminUser={adminUser}
+            isLiveSupabase={isLiveSupabase}
+            laporanList={laporanList}
+            sptplList={sptplList}
+            kepalaBps={kepalaBps}
+            onAuthenticated={(user) => {
+              setAdminUser(user)
+              notify('success', 'Berhasil Masuk Admin / TU', user.email)
+            }}
+            onRefresh={refreshAllData}
+            onNotify={notify}
+          />
+        )}
+      </AppShell>
+
+      <ToastBanner toasts={toasts} onDismiss={dismissToast} />
+    </>
+  )
+}

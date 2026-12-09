@@ -1,0 +1,1275 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  CheckCircle2,
+  Crown,
+  FileDown,
+  FileText,
+  Pencil,
+  Printer,
+  Save,
+  Search,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  X,
+  XCircle,
+} from 'lucide-react'
+import { BPS_INFO } from '../lib/constants'
+import {
+  formatPermintaanDatesWord,
+  formatTanggalIndonesia,
+  getTodayIsoDate,
+} from '../lib/overtime'
+import { repository } from '../lib/repository'
+import { downloadSpklWord } from '../lib/wordExport'
+import { AdminAuthCard } from '../components/Common/AdminAuthCard'
+import { ConfirmDialog } from '../components/Common/ConfirmDialog'
+import { GlassSelect } from '../components/Common/GlassSelect'
+import { KepegawaianBadge, PermintaanStatusBadge } from '../components/Common/StatusBadge'
+import { PrintModal } from '../components/Common/PrintModal'
+import { SpklPrint } from '../components/PrintTemplates/SpklPrint'
+import type {
+  AdminUser,
+  KepalaBpsInfo,
+  Pegawai,
+  PermintaanLembur,
+  PermintaanStatus,
+  StatusKepegawaian,
+} from '../types'
+
+interface AdminSpklModuleProps {
+  adminUser: AdminUser | null
+  isLiveSupabase: boolean
+  pegawaiList: Pegawai[]
+  permintaanList: PermintaanLembur[]
+  kepalaBps: KepalaBpsInfo
+  onAuthenticated: (user: AdminUser) => void
+  onRefresh: () => Promise<void>
+  onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void
+}
+
+interface SpklDraftFields {
+  nomor_spkl: string
+  tanggal_spkl: string
+  catatan_admin: string
+}
+
+interface EditPegawaiForm {
+  id: string
+  nama: string
+  nip: string
+  golongan: string
+  pangkat: string
+  jabatan: string
+  status_kepegawaian: StatusKepegawaian
+  is_pimpinan: boolean
+}
+
+export function AdminSpklModule({
+  adminUser,
+  isLiveSupabase,
+  pegawaiList,
+  permintaanList,
+  kepalaBps,
+  onAuthenticated,
+  onRefresh,
+  onNotify,
+}: AdminSpklModuleProps) {
+  const [subView, setSubView] = useState<'spkl' | 'pegawai'>('spkl')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | PermintaanStatus>('ALL')
+  const [drafts, setDrafts] = useState<Record<string, SpklDraftFields>>({})
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [rejectTarget, setRejectTarget] = useState<PermintaanLembur | null>(null)
+  const [printSpkl, setPrintSpkl] = useState<PermintaanLembur | null>(null)
+  const [includeSpklLampiran, setIncludeSpklLampiran] = useState(false)
+  const [downloadingWordId, setDownloadingWordId] = useState<string | null>(null)
+
+  // Master Pegawai search & edit modal states
+  const [pegawaiSearch, setPegawaiSearch] = useState('')
+  const [editForm, setEditForm] = useState<EditPegawaiForm | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+
+  // Add Pegawai form state
+  const [newNama, setNewNama] = useState('')
+  const [newNip, setNewNip] = useState('')
+  const [newGol, setNewGol] = useState('')
+  const [newPangkat, setNewPangkat] = useState('')
+  const [newJabatan, setNewJabatan] = useState('')
+  const [newStatusKepegawaian, setNewStatusKepegawaian] = useState<StatusKepegawaian>('PNS')
+  const [addingPegawai, setAddingPegawai] = useState(false)
+
+  // Close edit modal on Escape
+  useEffect(() => {
+    if (!editForm) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !savingEdit) setEditForm(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editForm, savingEdit])
+
+  const counts = useMemo(() => {
+    return {
+      menunggu: permintaanList.filter((r) => r.status === 'menunggu').length,
+      disetujui: permintaanList.filter((r) => r.status === 'disetujui').length,
+      ditolak: permintaanList.filter((r) => r.status === 'ditolak').length,
+    }
+  }, [permintaanList])
+
+  const filteredRequests = useMemo(() => {
+    if (statusFilter === 'ALL') return permintaanList
+    return permintaanList.filter((r) => r.status === statusFilter)
+  }, [permintaanList, statusFilter])
+
+  const activeKepalaPegawai = useMemo(() => {
+    if (kepalaBps.id) {
+      return pegawaiList.find((p) => p.id === kepalaBps.id) ?? null
+    }
+    return (
+      pegawaiList.find((p) => p.is_pimpinan) ??
+      pegawaiList.find((p) => p.jabatan.toLowerCase().includes('kepala bps')) ??
+      null
+    )
+  }, [pegawaiList, kepalaBps.id])
+
+  const filteredPegawai = useMemo(() => {
+    const q = pegawaiSearch.trim().toLowerCase()
+    const base = [...pegawaiList].sort((a, b) => {
+      if (a.is_pimpinan && !b.is_pimpinan) return -1
+      if (!a.is_pimpinan && b.is_pimpinan) return 1
+      return a.nama.localeCompare(b.nama, 'id')
+    })
+    if (!q) return base
+    return base.filter(
+      (p) =>
+        p.nama.toLowerCase().includes(q) ||
+        p.nip.toLowerCase().includes(q) ||
+        p.jabatan.toLowerCase().includes(q) ||
+        p.golongan.toLowerCase().includes(q) ||
+        p.status_kepegawaian.toLowerCase().includes(q)
+    )
+  }, [pegawaiList, pegawaiSearch])
+
+  if (!adminUser) {
+    return (
+      <AdminAuthCard
+        title="Login Admin & Cetak SPKL"
+        description="Masuk sebagai Admin / Kasubbag Umum (Ibu Fitri) BPS Kabupaten Kuantan Singingi untuk menyetujui permintaan lembur, mengelola Master Pegawai & Kepala BPS, serta menerbitkan SPKL resmi."
+        isLiveSupabase={isLiveSupabase}
+        onAuthenticated={onAuthenticated}
+      />
+    )
+  }
+
+  const getDraft = (item: PermintaanLembur): SpklDraftFields => {
+    return (
+      drafts[item.id] ?? {
+        nomor_spkl: item.nomor_spkl ?? BPS_INFO.spklNomorPlaceholder,
+        tanggal_spkl: item.tanggal_spkl ?? getTodayIsoDate(),
+        catatan_admin: item.catatan_admin ?? '',
+      }
+    )
+  }
+
+  const updateDraft = (id: string, item: PermintaanLembur, patch: Partial<SpklDraftFields>) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [id]: {
+        ...getDraft(item),
+        ...patch,
+      },
+    }))
+  }
+
+  const handleApproveAndSave = async (item: PermintaanLembur, openPrintAfter = false) => {
+    const draft = getDraft(item)
+    setBusyId(item.id)
+    try {
+      const updated = await repository.updatePermintaanLembur(item.id, {
+        status: 'disetujui',
+        nomor_spkl: draft.nomor_spkl.trim() || null,
+        tanggal_spkl: draft.tanggal_spkl || getTodayIsoDate(),
+        catatan_admin: draft.catatan_admin.trim() || null,
+      })
+      await onRefresh()
+      onNotify(
+        'success',
+        'Permintaan Lembur Disetujui',
+        updated.nomor_spkl
+          ? `Nomor SPKL ${updated.nomor_spkl} tersimpan.`
+          : 'Permintaan disetujui. Anda dapat melengkapi Nomor SPKL kapan saja.'
+      )
+      if (openPrintAfter) {
+        setPrintSpkl(updated)
+      }
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Memperbarui Permintaan',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      )
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleDownloadSpklWord = async (item: PermintaanLembur, mergeDraft = true) => {
+    const draft = mergeDraft ? getDraft(item) : null
+    const payload: PermintaanLembur = draft
+      ? {
+          ...item,
+          nomor_spkl: draft.nomor_spkl.trim() || item.nomor_spkl || BPS_INFO.spklNomorPlaceholder,
+          tanggal_spkl: draft.tanggal_spkl || item.tanggal_spkl || getTodayIsoDate(),
+        }
+      : item
+
+    setDownloadingWordId(item.id)
+    try {
+      const fileName = await downloadSpklWord(payload, kepalaBps, includeSpklLampiran)
+      onNotify(
+        'success',
+        'File SPKL Word (.docx) Diunduh',
+        `${fileName} (lengkap Kop Surat & Footer BPS) siap dibuka di Microsoft Word.`
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Membuat SPKL Word',
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat mengekspor SPKL .docx.'
+      )
+    } finally {
+      setDownloadingWordId(null)
+    }
+  }
+
+  const handleConfirmReject = async () => {
+    if (!rejectTarget) return
+    const item = rejectTarget
+    const draft = getDraft(item)
+    setRejectTarget(null)
+    setBusyId(item.id)
+    try {
+      await repository.updatePermintaanLembur(item.id, {
+        status: 'ditolak',
+        catatan_admin: draft.catatan_admin.trim() || 'Ditolak oleh Admin.',
+      })
+      await onRefresh()
+      onNotify('info', 'Permintaan Lembur Ditolak', `Pengajuan dari ${item.dari} ditandai ditolak.`)
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Menolak Permintaan',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      )
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const openEditModal = (peg: Pegawai) => {
+    setEditForm({
+      id: peg.id,
+      nama: peg.nama,
+      nip: peg.nip,
+      golongan: peg.golongan,
+      pangkat: peg.pangkat ?? (peg.status_kepegawaian === 'PPPK' ? 'PPPK' : ''),
+      jabatan: peg.jabatan,
+      status_kepegawaian: peg.status_kepegawaian,
+      is_pimpinan: Boolean(peg.is_pimpinan),
+    })
+  }
+
+  const handleSaveEditPegawai = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!editForm) return
+    if (!editForm.nama.trim() || !editForm.nip.trim() || !editForm.golongan.trim() || !editForm.jabatan.trim()) {
+      return
+    }
+    setSavingEdit(true)
+    try {
+      const updated = await repository.updatePegawai(editForm.id, {
+        nama: editForm.nama.trim(),
+        nip: editForm.nip.trim(),
+        golongan: editForm.golongan.trim(),
+        pangkat: editForm.pangkat.trim() || (editForm.status_kepegawaian === 'PPPK' ? 'PPPK' : '-'),
+        jabatan: editForm.jabatan.trim(),
+        status_kepegawaian: editForm.status_kepegawaian,
+        is_pimpinan: editForm.is_pimpinan,
+      })
+      await onRefresh()
+      setEditForm(null)
+      onNotify(
+        'success',
+        updated.is_pimpinan ? 'Data Kepala BPS Diperbarui' : 'Data Pegawai Diperbarui',
+        updated.is_pimpinan
+          ? `${updated.nama} (NIP. ${updated.nip}) kini otomatis berlaku pada seluruh surat (Laporan PDF/Excel, Permintaan, SPKL & SPTPL).`
+          : `Perubahan data ${updated.nama} berhasil disimpan.`
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Menyimpan Perubahan',
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat memperbarui data pegawai.'
+      )
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleAddPegawai = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!newNama.trim() || !newNip.trim() || !newGol.trim() || !newJabatan.trim()) return
+    setAddingPegawai(true)
+    try {
+      await repository.createPegawai({
+        nama: newNama.trim(),
+        nip: newNip.trim(),
+        golongan: newGol.trim(),
+        pangkat: newPangkat.trim() || (newStatusKepegawaian === 'PPPK' ? 'PPPK' : '-'),
+        jabatan: newJabatan.trim(),
+        status_kepegawaian: newStatusKepegawaian,
+        is_pimpinan: false,
+      })
+      setNewNama('')
+      setNewNip('')
+      setNewGol('')
+      setNewPangkat('')
+      setNewJabatan('')
+      await onRefresh()
+      onNotify('success', 'Pegawai Ditambahkan', `${newNama.trim()} berhasil masuk ke daftar master pegawai.`)
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Menambah Pegawai',
+        err instanceof Error ? err.message : 'Periksa apakah NIP sudah terdaftar.'
+      )
+    } finally {
+      setAddingPegawai(false)
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Admin Header Strip + Segmented Sub-view Switcher */}
+      <section className="surface-card rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-medium" style={{ color: 'var(--ink-secondary)' }}>
+              Masuk sebagai Admin:{' '}
+              <strong style={{ color: 'var(--ink-primary)' }}>{adminUser.email}</strong>
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2 text-xs">
+              <span
+                className="rounded-full px-2.5 py-1 font-semibold"
+                style={{ backgroundColor: 'var(--bps-orange-soft)', color: 'var(--bps-orange)' }}
+              >
+                {counts.menunggu} Menunggu
+              </span>
+              <span
+                className="rounded-full px-2.5 py-1 font-semibold"
+                style={{ backgroundColor: 'var(--bps-green-soft)', color: 'var(--bps-green)' }}
+              >
+                {counts.disetujui} Disetujui
+              </span>
+              <span
+                className="rounded-full px-2.5 py-1 font-semibold"
+                style={{ backgroundColor: 'var(--bps-red-soft)', color: 'var(--bps-red)' }}
+              >
+                {counts.ditolak} Ditolak
+              </span>
+              <span
+                className="rounded-full px-2.5 py-1 font-semibold"
+                style={{ backgroundColor: 'var(--surface-secondary)', color: 'var(--ink-secondary)' }}
+              >
+                {pegawaiList.length} Pegawai Master
+              </span>
+            </div>
+          </div>
+
+          <div
+            className="inline-flex self-start rounded-xl p-1"
+            style={{
+              backgroundColor: 'var(--surface-secondary)',
+              border: '1px solid var(--separator)',
+            }}
+            role="tablist"
+            aria-label="Bagian administrasi"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === 'spkl'}
+              onClick={() => setSubView('spkl')}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all"
+              style={{
+                backgroundColor: subView === 'spkl' ? 'var(--surface-solid)' : 'transparent',
+                color: subView === 'spkl' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
+                boxShadow: subView === 'spkl' ? '0 1px 4px rgba(45, 32, 92, 0.10)' : 'none',
+              }}
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Persetujuan &amp; SPKL</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === 'pegawai'}
+              onClick={() => setSubView('pegawai')}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all"
+              style={{
+                backgroundColor: subView === 'pegawai' ? 'var(--surface-solid)' : 'transparent',
+                color: subView === 'pegawai' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
+                boxShadow: subView === 'pegawai' ? '0 1px 4px rgba(45, 32, 92, 0.10)' : 'none',
+              }}
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Master Pegawai &amp; Kepala BPS</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {subView === 'spkl' ? (
+        <>
+          {/* Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: 'ALL', label: 'Semua Permintaan' },
+                { id: 'menunggu', label: `Menunggu (${counts.menunggu})` },
+                { id: 'disetujui', label: `Disetujui (${counts.disetujui})` },
+                { id: 'ditolak', label: `Ditolak (${counts.ditolak})` },
+              ] as const
+            ).map((f) => {
+              const active = statusFilter === f.id
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setStatusFilter(f.id)}
+                  className="min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all"
+                  style={{
+                    background: active ? 'var(--accent-gradient)' : 'var(--surface-primary)',
+                    color: active ? '#FFFFFF' : 'var(--ink-secondary)',
+                    border: active ? '1px solid transparent' : '1px solid var(--separator)',
+                  }}
+                >
+                  {f.label}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Requests List */}
+          {filteredRequests.length === 0 ? (
+            <div className="surface-card rounded-2xl p-10 text-center text-sm" style={{ color: 'var(--ink-secondary)' }}>
+              Tidak ada permintaan lembur pada kategori ini.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filteredRequests.map((item) => {
+                const draft = getDraft(item)
+                const isBusy = busyId === item.id
+                return (
+                  <article key={item.id} className="surface-card rounded-2xl p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-bold" style={{ color: 'var(--ink-primary)' }}>
+                            {item.dari}
+                          </h3>
+                          <PermintaanStatusBadge status={item.status} />
+                        </div>
+                        <p className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                          Pengaju: <strong>{item.penandatangan_nama}</strong> (NIP.{' '}
+                          <span className="font-mono-tabular">{item.penandatangan_nip}</span>) •
+                          Form: {formatTanggalIndonesia(item.tanggal_form)}
+                        </p>
+                      </div>
+                      <span
+                        className="rounded-lg px-2.5 py-1 text-xs font-semibold"
+                        style={{
+                          backgroundColor: 'var(--surface-secondary)',
+                          color: 'var(--ink-primary)',
+                        }}
+                      >
+                        {formatPermintaanDatesWord(
+                          item.tanggal_list,
+                          item.tanggal_mulai,
+                          item.tanggal_selesai
+                        )}
+                      </span>
+                    </div>
+
+                    <div
+                      className="mt-4 grid grid-cols-1 gap-3 rounded-xl p-3.5 text-xs md:grid-cols-2"
+                      style={{
+                        backgroundColor: 'var(--surface-secondary)',
+                        border: '1px solid var(--separator)',
+                      }}
+                    >
+                      <div>
+                        <span className="font-semibold uppercase tracking-wide" style={{ color: 'var(--ink-tertiary)' }}>
+                          Kegiatan
+                        </span>
+                        <p className="mt-1 leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
+                          {item.kegiatan}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="font-semibold uppercase tracking-wide" style={{ color: 'var(--ink-tertiary)' }}>
+                          Alasan
+                        </span>
+                        <p className="mt-1 leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
+                          {item.alasan}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {item.pegawai_list.map((p) => (
+                        <span
+                          key={p.id}
+                          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs"
+                          style={{
+                            backgroundColor: 'var(--surface-secondary)',
+                            color: 'var(--ink-primary)',
+                            border: '1px solid var(--separator)',
+                          }}
+                        >
+                          <span className="font-medium">{p.nama}</span>
+                          <span style={{ color: 'var(--ink-tertiary)' }}>({p.golongan})</span>
+                        </span>
+                      ))}
+                    </div>
+
+                    <div
+                      className="mt-4 grid grid-cols-1 gap-3 pt-4 md:grid-cols-12"
+                      style={{ borderTop: '1px solid var(--separator)' }}
+                    >
+                      <div className="md:col-span-5">
+                        <label
+                          htmlFor={`spkl-no-${item.id}`}
+                          className="mb-1 block text-xs font-semibold"
+                          style={{ color: 'var(--ink-secondary)' }}
+                        >
+                          Nomor Surat SPKL (Manual)
+                        </label>
+                        <input
+                          id={`spkl-no-${item.id}`}
+                          type="text"
+                          value={draft.nomor_spkl}
+                          onChange={(e) =>
+                            updateDraft(item.id, item, { nomor_spkl: e.target.value })
+                          }
+                          placeholder={BPS_INFO.spklNomorPlaceholder}
+                          className="input-hig font-mono-tabular"
+                        />
+                      </div>
+                      <div className="md:col-span-3">
+                        <label
+                          htmlFor={`spkl-tgl-${item.id}`}
+                          className="mb-1 block text-xs font-semibold"
+                          style={{ color: 'var(--ink-secondary)' }}
+                        >
+                          Tanggal Surat SPKL
+                        </label>
+                        <input
+                          id={`spkl-tgl-${item.id}`}
+                          type="date"
+                          value={draft.tanggal_spkl}
+                          onChange={(e) =>
+                            updateDraft(item.id, item, { tanggal_spkl: e.target.value })
+                          }
+                          className="input-hig"
+                        />
+                      </div>
+                      <div className="md:col-span-4">
+                        <label
+                          htmlFor={`spkl-note-${item.id}`}
+                          className="mb-1 block text-xs font-semibold"
+                          style={{ color: 'var(--ink-secondary)' }}
+                        >
+                          Catatan Admin (Opsional)
+                        </label>
+                        <input
+                          id={`spkl-note-${item.id}`}
+                          type="text"
+                          value={draft.catatan_admin}
+                          onChange={(e) =>
+                            updateDraft(item.id, item, { catatan_admin: e.target.value })
+                          }
+                          placeholder="Catatan persetujuan / alasan penolakan"
+                          className="input-hig"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium" style={{ color: 'var(--ink-secondary)' }}>
+                        <input
+                          type="checkbox"
+                          checked={includeSpklLampiran}
+                          onChange={(e) => setIncludeSpklLampiran(e.target.checked)}
+                          className="h-4 w-4 rounded accent-[var(--bps-blue)]"
+                        />
+                        <span>Sertakan Halaman 2 (Lampiran Daftar Pegawai) saat cetak SPKL</span>
+                      </label>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item.status !== 'ditolak' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setRejectTarget(item)}
+                            className="btn-secondary"
+                            style={{ color: 'var(--bps-red)' }}
+                          >
+                            <XCircle className="h-4 w-4" aria-hidden="true" />
+                            <span>Tolak</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleApproveAndSave(item, false)}
+                          className="btn-secondary"
+                          style={{ color: 'var(--bps-green)' }}
+                        >
+                          {item.status === 'disetujui' ? (
+                            <Save className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          )}
+                          <span>
+                            {item.status === 'disetujui'
+                              ? 'Simpan Nomor SPKL'
+                              : 'Setujui Permintaan'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy || downloadingWordId === item.id}
+                          onClick={() => handleDownloadSpklWord(item, true)}
+                          className="btn-secondary"
+                        >
+                          <FileDown className="h-4 w-4" aria-hidden="true" />
+                          <span>
+                            {downloadingWordId === item.id ? 'Menyiapkan...' : 'Word (.docx)'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleApproveAndSave(item, true)}
+                          className="btn-prominent"
+                        >
+                          <Printer className="h-4 w-4" aria-hidden="true" />
+                          <span>Cetak SPKL</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </>
+      ) : (
+        /* MASTER PEGAWAI & KEPALA BPS SUB-VIEW (KHUSUS ADMIN) */
+        <div className="space-y-5">
+          {/* KARTU KEPALA BPS AKTIF (PENANDATANGAN GLOBAL SEMUA SURAT & EXCEL) */}
+          <section
+            className="surface-card rounded-2xl p-5 sm:p-6"
+            style={{ borderColor: 'var(--bps-blue)' }}
+          >
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3.5">
+                <div
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
+                  style={{
+                    backgroundColor: 'var(--bps-blue-soft)',
+                    color: 'var(--bps-blue)',
+                  }}
+                >
+                  <Crown className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide"
+                      style={{
+                        backgroundColor: 'var(--bps-blue-soft)',
+                        color: 'var(--bps-blue)',
+                      }}
+                    >
+                      Kepala BPS Aktif
+                    </span>
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--surface-secondary)',
+                        color: 'var(--ink-secondary)',
+                      }}
+                    >
+                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                      Khusus Edit Admin (Bu Fitri / TU)
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-bold tracking-tight" style={{ color: 'var(--ink-primary)' }}>
+                    {kepalaBps.nama}
+                  </h3>
+                  <p className="font-mono-tabular text-xs sm:text-sm" style={{ color: 'var(--ink-secondary)' }}>
+                    NIP. {kepalaBps.nip} &nbsp;&bull;&nbsp; Gol. {kepalaBps.golongan}
+                    {kepalaBps.pangkat ? ` (${kepalaBps.pangkat})` : ''}
+                  </p>
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-tertiary)' }}>
+                    Otomatis berlaku pada seluruh tanda tangan resmi: <strong>Laporan Lembur (PDF &amp; Excel)</strong>,{' '}
+                    <strong>Form Permintaan</strong>, <strong>SPKL</strong>, dan <strong>SPTPL</strong> (KPA:{' '}
+                    <span className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                      {kepalaBps.namaSptpl}
+                    </span>
+                    ).
+                  </p>
+                </div>
+              </div>
+
+              {activeKepalaPegawai && (
+                <button
+                  type="button"
+                  onClick={() => openEditModal(activeKepalaPegawai)}
+                  className="btn-prominent shrink-0"
+                >
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  <span>Edit Data Kepala BPS</span>
+                </button>
+              )}
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* FORM TAMBAH PEGAWAI BARU */}
+            <form
+              onSubmit={handleAddPegawai}
+              className="surface-card h-fit rounded-2xl p-5 lg:col-span-5"
+            >
+              <div className="flex items-center gap-2.5">
+                <UserPlus className="h-5 w-5" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
+                <h3 className="text-base font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                  Tambah Master Pegawai
+                </h3>
+              </div>
+              <p className="mt-1 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                Pegawai baru otomatis tersedia di Login, Absensi, Permintaan, dan SPTPL.
+              </p>
+
+              <div className="mt-4 space-y-3.5">
+                <div>
+                  <label
+                    htmlFor="pgw-nama"
+                    className="mb-1 block text-xs font-semibold"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    Nama Lengkap &amp; Gelar
+                  </label>
+                  <input
+                    id="pgw-nama"
+                    type="text"
+                    value={newNama}
+                    onChange={(e) => setNewNama(e.target.value)}
+                    placeholder="Contoh: Budi Santoso, SST"
+                    className="input-hig"
+                    required
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="pgw-nip"
+                    className="mb-1 block text-xs font-semibold"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    NIP (18 Digit)
+                  </label>
+                  <input
+                    id="pgw-nip"
+                    type="text"
+                    value={newNip}
+                    onChange={(e) => setNewNip(e.target.value)}
+                    placeholder="19950101 202012 1 001"
+                    className="input-hig font-mono-tabular"
+                    required
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="pgw-gol"
+                      className="mb-1 block text-xs font-semibold"
+                      style={{ color: 'var(--ink-secondary)' }}
+                    >
+                      Golongan
+                    </label>
+                    <input
+                      id="pgw-gol"
+                      type="text"
+                      value={newGol}
+                      onChange={(e) => setNewGol(e.target.value)}
+                      placeholder="III.b atau IX"
+                      className="input-hig"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="pgw-status"
+                      className="mb-1 block text-xs font-semibold"
+                      style={{ color: 'var(--ink-secondary)' }}
+                    >
+                      Status Kepegawaian
+                    </label>
+                    <GlassSelect
+                      id="pgw-status"
+                      value={newStatusKepegawaian}
+                      options={[
+                        {
+                          value: 'PNS',
+                          label: 'PNS',
+                          subtitle: 'Pegawai Negeri Sipil',
+                          badge: 'PNS',
+                          badgeTone: 'violet',
+                        },
+                        {
+                          value: 'PPPK',
+                          label: 'PPPK',
+                          subtitle: 'Pegawai Pemerintah dengan Perjanjian Kerja',
+                          badge: 'PPPK',
+                          badgeTone: 'amber',
+                        },
+                      ]}
+                      ariaLabel="Status Kepegawaian"
+                      onChange={(val) => setNewStatusKepegawaian(val as StatusKepegawaian)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label
+                    htmlFor="pgw-pangkat"
+                    className="mb-1 block text-xs font-semibold"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    Pangkat (Opsional)
+                  </label>
+                  <input
+                    id="pgw-pangkat"
+                    type="text"
+                    value={newPangkat}
+                    onChange={(e) => setNewPangkat(e.target.value)}
+                    placeholder="Contoh: Penata Muda Tingkat I / PPPK"
+                    className="input-hig"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="pgw-jabatan"
+                    className="mb-1 block text-xs font-semibold"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    Jabatan
+                  </label>
+                  <input
+                    id="pgw-jabatan"
+                    type="text"
+                    value={newJabatan}
+                    onChange={(e) => setNewJabatan(e.target.value)}
+                    placeholder="Statistisi Ahli Pertama"
+                    className="input-hig"
+                    required
+                  />
+                </div>
+                <button type="submit" disabled={addingPegawai} className="btn-prominent w-full">
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
+                  <span>{addingPegawai ? 'Menyimpan...' : 'Simpan Pegawai Baru'}</span>
+                </button>
+              </div>
+            </form>
+
+            {/* DAFTAR MASTER PEGAWAI + EDIT PER BARIS */}
+            <section className="surface-card overflow-hidden rounded-2xl lg:col-span-7">
+              <div
+                className="space-y-3 px-5 py-4"
+                style={{ borderBottom: '1px solid var(--separator)' }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                    Daftar Master Pegawai ({pegawaiList.length})
+                  </h3>
+                  <span className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                    PNS: {pegawaiList.filter((p) => p.status_kepegawaian === 'PNS').length} • PPPK:{' '}
+                    {pegawaiList.filter((p) => p.status_kepegawaian === 'PPPK').length}
+                  </span>
+                </div>
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                    style={{ color: 'var(--ink-tertiary)' }}
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={pegawaiSearch}
+                    onChange={(e) => setPegawaiSearch(e.target.value)}
+                    placeholder="Cari nama pegawai, NIP, golongan, atau jabatan..."
+                    aria-label="Cari di master pegawai"
+                    className="input-hig pl-10"
+                  />
+                </div>
+              </div>
+
+              <div className="max-h-[580px] divide-y overflow-y-auto glass-scroll" style={{ borderColor: 'var(--separator)' }}>
+                {filteredPegawai.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-[var(--surface-hover)]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                          {p.nama}
+                        </span>
+                        <KepegawaianBadge status={p.status_kepegawaian} />
+                        {p.is_pimpinan && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold"
+                            style={{
+                              backgroundColor: 'var(--bps-blue-soft)',
+                              color: 'var(--bps-blue)',
+                            }}
+                          >
+                            <Crown className="h-3 w-3" aria-hidden="true" />
+                            Kepala BPS
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono-tabular mt-0.5 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                        NIP. {p.nip} • Gol. {p.golongan}
+                        {p.pangkat && p.pangkat !== '-' ? ` (${p.pangkat})` : ''}
+                      </p>
+                      <p className="text-xs" style={{ color: 'var(--ink-tertiary)' }}>
+                        {p.jabatan}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(p)}
+                      className="btn-secondary shrink-0 !min-h-[36px] !px-3 !py-1.5 !text-xs"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Edit</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDIT PEGAWAI / KEPALA BPS (LIQUID GLASS — KHUSUS ADMIN) */}
+      {editForm && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(14, 13, 21, 0.52)' }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-pegawai-title"
+        >
+          <form
+            onSubmit={handleSaveEditPegawai}
+            className="liquid-glass-elevated animate-modal-in max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                  style={{ backgroundColor: 'var(--bps-blue-soft)', color: 'var(--bps-blue)' }}
+                >
+                  {editForm.is_pimpinan ? (
+                    <Crown className="h-5 w-5" aria-hidden="true" />
+                  ) : (
+                    <Pencil className="h-5 w-5" aria-hidden="true" />
+                  )}
+                </div>
+                <div>
+                  <h3
+                    id="edit-pegawai-title"
+                    className="text-base font-bold"
+                    style={{ color: 'var(--ink-primary)' }}
+                  >
+                    {editForm.is_pimpinan ? 'Edit Data Kepala BPS' : 'Edit Data Pegawai'}
+                  </h3>
+                  <p className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                    Perubahan tersimpan langsung ke tabel master <code className="font-mono-tabular">pegawai</code> Supabase.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditForm(null)}
+                aria-label="Tutup dialog edit"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                style={{ color: 'var(--ink-secondary)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-3.5">
+              <div>
+                <label
+                  htmlFor="edit-pgw-nama"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide"
+                  style={{ color: 'var(--ink-secondary)' }}
+                >
+                  Nama Lengkap &amp; Gelar
+                </label>
+                <input
+                  id="edit-pgw-nama"
+                  type="text"
+                  value={editForm.nama}
+                  onChange={(e) => setEditForm({ ...editForm, nama: e.target.value })}
+                  className="input-hig"
+                  required
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="edit-pgw-nip"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide"
+                  style={{ color: 'var(--ink-secondary)' }}
+                >
+                  NIP (18 Digit)
+                </label>
+                <input
+                  id="edit-pgw-nip"
+                  type="text"
+                  value={editForm.nip}
+                  onChange={(e) => setEditForm({ ...editForm, nip: e.target.value })}
+                  className="input-hig font-mono-tabular"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="edit-pgw-gol"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    Golongan
+                  </label>
+                  <input
+                    id="edit-pgw-gol"
+                    type="text"
+                    value={editForm.golongan}
+                    onChange={(e) => setEditForm({ ...editForm, golongan: e.target.value })}
+                    className="input-hig"
+                    required
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-pgw-status"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    Status Kepegawaian
+                  </label>
+                  <GlassSelect
+                    id="edit-pgw-status"
+                    value={editForm.status_kepegawaian}
+                    options={[
+                      { value: 'PNS', label: 'PNS', badge: 'PNS', badgeTone: 'violet' },
+                      { value: 'PPPK', label: 'PPPK', badge: 'PPPK', badgeTone: 'amber' },
+                    ]}
+                    ariaLabel="Status Kepegawaian"
+                    onChange={(val) =>
+                      setEditForm({ ...editForm, status_kepegawaian: val as StatusKepegawaian })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="edit-pgw-pangkat"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    Pangkat
+                  </label>
+                  <input
+                    id="edit-pgw-pangkat"
+                    type="text"
+                    value={editForm.pangkat}
+                    onChange={(e) => setEditForm({ ...editForm, pangkat: e.target.value })}
+                    placeholder="Contoh: Pembina Tingkat I"
+                    className="input-hig"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-pgw-jabatan"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    Jabatan
+                  </label>
+                  <input
+                    id="edit-pgw-jabatan"
+                    type="text"
+                    value={editForm.jabatan}
+                    onChange={(e) => setEditForm({ ...editForm, jabatan: e.target.value })}
+                    className="input-hig"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Toggle Kepala BPS / Pimpinan */}
+              <div
+                className="rounded-xl p-3.5"
+                style={{
+                  backgroundColor: editForm.is_pimpinan
+                    ? 'var(--bps-blue-soft)'
+                    : 'var(--surface-secondary)',
+                  border: editForm.is_pimpinan
+                    ? '1px solid var(--bps-blue)'
+                    : '1px solid var(--separator)',
+                }}
+              >
+                <label className="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={editForm.is_pimpinan}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, is_pimpinan: e.target.checked })
+                    }
+                    className="mt-0.5 h-4 w-4 rounded accent-[var(--bps-blue)]"
+                  />
+                  <span className="text-xs leading-relaxed">
+                    <strong style={{ color: 'var(--ink-primary)' }}>
+                      Tetapkan sebagai Kepala BPS Kabupaten Kuantan Singingi (Pimpinan)
+                    </strong>
+                    <span className="mt-0.5 block" style={{ color: 'var(--ink-secondary)' }}>
+                      Jika dicentang, Nama &amp; NIP ini otomatis menjadi penandatangan resmi pada
+                      seluruh Laporan Hasil Lembur (PDF &amp; Excel), Form Permintaan Lembur, SPKL,
+                      dan SPTPL.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditForm(null)}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button type="submit" disabled={savingEdit} className="btn-prominent">
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>{savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Confirm Reject Dialog */}
+      <ConfirmDialog
+        open={rejectTarget !== null}
+        title="Tolak Permintaan Lembur?"
+        description={
+          rejectTarget
+            ? `Permintaan lembur dari ${rejectTarget.dari} (${formatPermintaanDatesWord(rejectTarget.tanggal_list, rejectTarget.tanggal_mulai, rejectTarget.tanggal_selesai)}) akan ditandai Ditolak.`
+            : ''
+        }
+        confirmLabel="Tolak Permintaan"
+        destructive
+        onConfirm={handleConfirmReject}
+        onCancel={() => setRejectTarget(null)}
+      />
+
+      {/* Print SPKL Modal */}
+      <PrintModal
+        open={printSpkl !== null}
+        title="Surat Perintah Kerja Lembur (SPKL)"
+        subtitle={
+          printSpkl
+            ? `${printSpkl.nomor_spkl || BPS_INFO.spklNomorPlaceholder} • ${printSpkl.dari}`
+            : undefined
+        }
+        onClose={() => setPrintSpkl(null)}
+        onDownloadWord={printSpkl ? () => handleDownloadSpklWord(printSpkl, false) : undefined}
+        downloadingWord={printSpkl !== null && downloadingWordId === printSpkl.id}
+        inlineEditor={
+          printSpkl ? (
+            <>
+              <label className="flex min-w-[260px] flex-1 items-center gap-2 text-xs font-semibold">
+                <span className="shrink-0" style={{ color: 'var(--ink-secondary)' }}>
+                  Edit Nomor SPKL:
+                </span>
+                <input
+                  type="text"
+                  value={printSpkl.nomor_spkl ?? BPS_INFO.spklNomorPlaceholder}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setPrintSpkl((prev) => (prev ? { ...prev, nomor_spkl: next } : prev))
+                    updateDraft(printSpkl.id, printSpkl, { nomor_spkl: next })
+                  }}
+                  aria-label="Edit Nomor Surat SPKL langsung sebelum cetak atau unduh Word"
+                  className="input-hig font-mono-tabular min-h-[36px] py-1.5 text-xs"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-xs font-semibold">
+                <span className="shrink-0" style={{ color: 'var(--ink-secondary)' }}>
+                  Tanggal SPKL:
+                </span>
+                <input
+                  type="date"
+                  value={printSpkl.tanggal_spkl ?? getTodayIsoDate()}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setPrintSpkl((prev) => (prev ? { ...prev, tanggal_spkl: next } : prev))
+                    updateDraft(printSpkl.id, printSpkl, { tanggal_spkl: next })
+                  }}
+                  aria-label="Edit Tanggal Surat SPKL"
+                  className="input-hig min-h-[36px] w-auto py-1.5 text-xs"
+                />
+              </label>
+            </>
+          ) : undefined
+        }
+      >
+        {printSpkl && (
+          <SpklPrint
+            permintaan={printSpkl}
+            includeLampiran={includeSpklLampiran}
+            kepalaBps={kepalaBps}
+          />
+        )}
+      </PrintModal>
+    </div>
+  )
+}

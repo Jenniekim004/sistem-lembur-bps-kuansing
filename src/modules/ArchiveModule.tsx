@@ -1,0 +1,527 @@
+import { useMemo, useState } from 'react'
+import {
+  Calendar,
+  Check,
+  FileSpreadsheet,
+  ImageIcon,
+  Layers,
+  Printer,
+  Search,
+  X,
+} from 'lucide-react'
+import { downloadLaporanLemburExcel } from '../lib/excelExport'
+import {
+  formatHariTanggalIndonesia,
+  formatHoursLabel,
+} from '../lib/overtime'
+import { KepegawaianBadge, LaporanStatusBadge } from '../components/Common/StatusBadge'
+import { PrintModal } from '../components/Common/PrintModal'
+import { LaporanLemburPrint } from '../components/PrintTemplates/LaporanLemburPrint'
+import type { KepalaBpsInfo, LaporanLembur, StatusKepegawaian } from '../types'
+
+interface ArchiveModuleProps {
+  laporanList: LaporanLembur[]
+  kepalaBps: KepalaBpsInfo
+  loading: boolean
+  onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void
+}
+
+export function ArchiveModule({ laporanList, kepalaBps, loading, onNotify }: ArchiveModuleProps) {
+  const [searchQuery, setSearchQuery] = useState('')
+  const [filterDate, setFilterDate] = useState('')
+  const [filterKategori, setFilterKategori] = useState<'ALL' | StatusKepegawaian>('ALL')
+  const [embedPhotosInExcel, setEmbedPhotosInExcel] = useState(true)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [exportingKey, setExportingKey] = useState<string | null>(null)
+  const [printBatch, setPrintBatch] = useState<LaporanLembur[] | null>(null)
+
+  const filteredReports = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return laporanList.filter((item) => {
+      if (filterKategori !== 'ALL' && item.status_kepegawaian !== filterKategori) return false
+      if (filterDate && item.tanggal !== filterDate) return false
+      if (!q) return true
+      return (
+        item.nama_pegawai.toLowerCase().includes(q) ||
+        item.nip_pegawai.toLowerCase().includes(q) ||
+        item.uraian_kegiatan.toLowerCase().includes(q) ||
+        item.output_dicapai.toLowerCase().includes(q) ||
+        item.kode_akun.toLowerCase().includes(q)
+      )
+    })
+  }, [laporanList, searchQuery, filterDate, filterKategori])
+
+  const selectedItems = useMemo(
+    () => laporanList.filter((l) => selectedIds.includes(l.id)),
+    [laporanList, selectedIds]
+  )
+
+  const selectedSingleEmployee = useMemo(() => {
+    if (selectedItems.length === 0) return true
+    const firstNip = selectedItems[0].nip_pegawai
+    return selectedItems.every((i) => i.nip_pegawai === firstNip)
+  }, [selectedItems])
+
+  const totalJamFiltered = useMemo(
+    () => filteredReports.reduce((sum, r) => sum + Number(r.jumlah_jam || 0), 0),
+    [filteredReports]
+  )
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+  }
+
+  const handleExportExcel = async (items: LaporanLembur[], key: string) => {
+    setExportingKey(key)
+    try {
+      const fileName = await downloadLaporanLemburExcel(items, {
+        embedUploadedPhotos: embedPhotosInExcel,
+        kepalaBps,
+      })
+      onNotify(
+        'success',
+        'File Excel Laporan Lembur Diunduh',
+        `${fileName} (${embedPhotosInExcel ? 'termasuk foto & spasi baris Foto 1–4' : 'dengan spasi baris kosong Foto 1–4 siap tempel manual'})`
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Mengekspor Excel',
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat menyusun berkas .xlsx.'
+      )
+    } finally {
+      setExportingKey(null)
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Filter & Excel Settings Card */}
+      <section className="surface-card rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+              style={{ color: 'var(--ink-tertiary)' }}
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama pegawai, NIP, uraian kegiatan, atau kode akun..."
+              aria-label="Cari arsip laporan lembur"
+              className="input-hig pl-10"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex items-center">
+              <Calendar
+                className="pointer-events-none absolute left-3 h-4 w-4"
+                style={{ color: 'var(--ink-tertiary)' }}
+                aria-hidden="true"
+              />
+              <input
+                type="date"
+                value={filterDate}
+                onChange={(e) => setFilterDate(e.target.value)}
+                aria-label="Filter tanggal lembur"
+                className="input-hig pl-9 pr-3"
+              />
+              {filterDate && (
+                <button
+                  type="button"
+                  onClick={() => setFilterDate('')}
+                  aria-label="Hapus filter tanggal"
+                  className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg"
+                  style={{
+                    backgroundColor: 'var(--surface-secondary)',
+                    color: 'var(--ink-secondary)',
+                  }}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <div
+              className="inline-flex rounded-xl p-1"
+              style={{
+                backgroundColor: 'var(--surface-secondary)',
+                border: '1px solid var(--separator)',
+              }}
+              role="group"
+              aria-label="Filter status kepegawaian"
+            >
+              {(['ALL', 'PNS', 'PPPK'] as const).map((opt) => {
+                const active = filterKategori === opt
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setFilterKategori(opt)}
+                    className="min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-all"
+                    style={{
+                      backgroundColor: active ? 'var(--surface-solid)' : 'transparent',
+                      color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
+                      boxShadow: active ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                    }}
+                  >
+                    {opt === 'ALL' ? 'Semua' : opt}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Summary & Excel Photo Space Preference */}
+        <div
+          className="mt-4 flex flex-col gap-3 pt-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+          style={{ borderTop: '1px solid var(--separator)', color: 'var(--ink-secondary)' }}
+        >
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>
+              Menampilkan <strong style={{ color: 'var(--ink-primary)' }}>{filteredReports.length}</strong>{' '}
+              laporan hasil lembur
+            </span>
+            <span className="font-mono-tabular">
+              Akumulasi:{' '}
+              <strong style={{ color: 'var(--bps-blue)' }}>{formatHoursLabel(totalJamFiltered)}</strong>
+            </span>
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 font-medium" style={{ color: 'var(--ink-primary)' }}>
+            <input
+              type="checkbox"
+              checked={embedPhotosInExcel}
+              onChange={(e) => setEmbedPhotosInExcel(e.target.checked)}
+              className="h-4 w-4 rounded accent-[var(--bps-blue)]"
+            />
+            <span>Sertakan foto di Excel (spasi baris Foto 1–4 tetap disediakan)</span>
+          </label>
+        </div>
+      </section>
+
+      {/* Multi-date Combined Export Floating Bar (when 2+ reports checked) */}
+      {selectedItems.length > 0 && (
+        <div className="liquid-glass-elevated flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+            <Layers className="h-4 w-4 shrink-0" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
+            <div>
+              <strong style={{ color: 'var(--ink-primary)' }}>
+                {selectedItems.length} laporan dipilih
+              </strong>
+              {!selectedSingleEmployee && (
+                <span className="ml-2 font-medium" style={{ color: 'var(--bps-orange)' }}>
+                  (Pilih laporan dari 1 pegawai yang sama untuk digabung dalam 1 lembar laporan)
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="btn-secondary"
+            >
+              Batal Pilih
+            </button>
+            <button
+              type="button"
+              disabled={!selectedSingleEmployee || exportingKey === 'batch'}
+              onClick={() => handleExportExcel(selectedItems, 'batch')}
+              className="btn-secondary"
+              style={{ color: 'var(--bps-green)' }}
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {exportingKey === 'batch' ? 'Menyiapkan...' : 'Excel Gabungan (.xlsx)'}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={!selectedSingleEmployee}
+              onClick={() => setPrintBatch(selectedItems)}
+              className="btn-prominent"
+            >
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              <span>Cetak PDF Gabungan</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Report List / Table */}
+      {loading ? (
+        <div className="surface-card rounded-2xl p-10 text-center text-sm" style={{ color: 'var(--ink-secondary)' }}>
+          Memuat arsip laporan lembur...
+        </div>
+      ) : filteredReports.length === 0 ? (
+        <div className="surface-card rounded-2xl p-10 text-center">
+          <p className="text-base font-semibold" style={{ color: 'var(--ink-primary)' }}>
+            Belum ada laporan lembur yang cocok
+          </p>
+          <p className="mt-1 text-sm" style={{ color: 'var(--ink-secondary)' }}>
+            Ubah kata kunci pencarian atau isi laporan lembur baru melalui menu Absensi &amp; Laporan.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Desktop Table */}
+          <div className="surface-card hidden overflow-hidden rounded-2xl lg:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr
+                    className="text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--surface-secondary)',
+                      color: 'var(--ink-secondary)',
+                      borderBottom: '1px solid var(--separator)',
+                    }}
+                  >
+                    <th className="w-10 px-3 py-3 text-center">Pilih</th>
+                    <th className="px-4 py-3">Pegawai</th>
+                    <th className="px-4 py-3">Tanggal &amp; Waktu</th>
+                    <th className="px-4 py-3">Uraian &amp; Output</th>
+                    <th className="px-4 py-3 text-center">Durasi</th>
+                    <th className="px-4 py-3 text-right">Cetak / Ekspor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y" style={{ borderColor: 'var(--separator)' }}>
+                  {filteredReports.map((item) => {
+                    const checked = selectedIds.includes(item.id)
+                    return (
+                      <tr
+                        key={item.id}
+                        className="transition-colors hover:bg-[var(--surface-hover)]"
+                        style={{
+                          backgroundColor: checked ? 'var(--surface-selected)' : 'transparent',
+                        }}
+                      >
+                        <td className="px-3 py-3.5 text-center align-top">
+                          <button
+                            type="button"
+                            onClick={() => toggleSelect(item.id)}
+                            aria-label={`Pilih laporan ${item.nama_pegawai} tanggal ${item.tanggal}`}
+                            aria-pressed={checked}
+                            className="mx-auto mt-0.5 flex h-5 w-5 items-center justify-center rounded-md border"
+                            style={{
+                              backgroundColor: checked
+                                ? 'var(--bps-blue)'
+                                : 'var(--surface-solid)',
+                              borderColor: checked
+                                ? 'var(--bps-blue)'
+                                : 'var(--separator-strong)',
+                              color: '#FFFFFF',
+                            }}
+                          >
+                            {checked && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3.5 align-top">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                              {item.nama_pegawai}
+                            </span>
+                            <KepegawaianBadge status={item.status_kepegawaian} />
+                          </div>
+                          <div className="font-mono-tabular mt-0.5 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                            NIP. {item.nip_pegawai} • Gol. {item.golongan}
+                          </div>
+                          <div className="mt-0.5 text-xs" style={{ color: 'var(--ink-tertiary)' }}>
+                            {item.jabatan}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 align-top">
+                          <div className="font-medium" style={{ color: 'var(--ink-primary)' }}>
+                            {formatHariTanggalIndonesia(item.tanggal)}
+                          </div>
+                          <div className="font-mono-tabular mt-0.5 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                            {item.jam_datang} – {item.jam_pulang ?? '...'} WIB
+                          </div>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <LaporanStatusBadge status={item.status} />
+                            <span
+                              className="inline-flex items-center gap-1 text-xs"
+                              style={{ color: 'var(--ink-tertiary)' }}
+                            >
+                              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                              {item.foto_urls.length}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="max-w-md px-4 py-3.5 align-top">
+                          <p className="line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
+                            {item.uraian_kegiatan || '—'}
+                          </p>
+                          {item.output_dicapai && (
+                            <p className="mt-1 line-clamp-1 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                              <strong>Output:</strong> {item.output_dicapai}
+                            </p>
+                          )}
+                          <p className="font-mono-tabular mt-1 text-[11px]" style={{ color: 'var(--ink-tertiary)' }}>
+                            Akun: {item.kode_akun}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-center align-top">
+                          <span
+                            className="font-mono-tabular inline-block rounded-lg px-2.5 py-1 text-xs font-bold"
+                            style={{
+                              backgroundColor: 'var(--bps-blue-soft)',
+                              color: 'var(--bps-blue)',
+                            }}
+                          >
+                            {formatHoursLabel(item.jumlah_jam)}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-right align-top">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={exportingKey === item.id}
+                              onClick={() => handleExportExcel([item], item.id)}
+                              className="btn-secondary"
+                              style={{ color: 'var(--bps-green)' }}
+                              title="Unduh format Excel Laporan Lembur BPS (.xlsx) beserta spasi foto"
+                            >
+                              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                              <span>{exportingKey === item.id ? '...' : 'Excel'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPrintBatch([item])}
+                              className="btn-secondary"
+                            >
+                              <Printer className="h-4 w-4" aria-hidden="true" />
+                              <span>PDF</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Mobile Cards */}
+          <div className="space-y-3 lg:hidden">
+            {filteredReports.map((item) => {
+              const checked = selectedIds.includes(item.id)
+              return (
+                <article
+                  key={item.id}
+                  className="surface-card rounded-2xl p-4"
+                  style={checked ? { borderColor: 'var(--bps-blue)' } : undefined}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleSelect(item.id)}
+                        aria-label={`Pilih laporan ${item.nama_pegawai}`}
+                        aria-pressed={checked}
+                        className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
+                        style={{
+                          backgroundColor: checked ? 'var(--bps-blue)' : 'var(--surface-solid)',
+                          borderColor: checked ? 'var(--bps-blue)' : 'var(--separator-strong)',
+                          color: '#FFFFFF',
+                        }}
+                      >
+                        {checked && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                      </button>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className="text-sm font-bold" style={{ color: 'var(--ink-primary)' }}>
+                            {item.nama_pegawai}
+                          </h3>
+                          <KepegawaianBadge status={item.status_kepegawaian} />
+                        </div>
+                        <p className="font-mono-tabular mt-0.5 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                          NIP. {item.nip_pegawai} • Gol. {item.golongan}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className="font-mono-tabular shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold"
+                      style={{
+                        backgroundColor: 'var(--bps-blue-soft)',
+                        color: 'var(--bps-blue)',
+                      }}
+                    >
+                      {formatHoursLabel(item.jumlah_jam)}
+                    </span>
+                  </div>
+
+                  <div
+                    className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    <span>{formatHariTanggalIndonesia(item.tanggal)}</span>
+                    <span className="font-mono-tabular">
+                      {item.jam_datang} – {item.jam_pulang ?? '...'} WIB
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      {item.foto_urls.length} Foto
+                    </span>
+                  </div>
+
+                  <p className="mt-2.5 text-xs leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
+                    {item.uraian_kegiatan || 'Belum ada uraian kegiatan.'}
+                  </p>
+
+                  <div
+                    className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3"
+                    style={{ borderTop: '1px solid var(--separator)' }}
+                  >
+                    <LaporanStatusBadge status={item.status} />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={exportingKey === item.id}
+                        onClick={() => handleExportExcel([item], item.id)}
+                        className="btn-secondary"
+                        style={{ color: 'var(--bps-green)' }}
+                      >
+                        <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                        <span>{exportingKey === item.id ? '...' : 'Excel'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPrintBatch([item])}
+                        className="btn-secondary"
+                      >
+                        <Printer className="h-4 w-4" aria-hidden="true" />
+                        <span>PDF</span>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </>
+      )}
+
+      <PrintModal
+        open={printBatch !== null && printBatch.length > 0}
+        title="Laporan Hasil Lembur"
+        subtitle={
+          printBatch && printBatch.length > 0
+            ? `${printBatch[0].nama_pegawai} • ${printBatch.length} Hari Lembur`
+            : undefined
+        }
+        onClose={() => setPrintBatch(null)}
+      >
+        {printBatch && <LaporanLemburPrint laporanList={printBatch} kepalaBps={kepalaBps} />}
+      </PrintModal>
+    </div>
+  )
+}

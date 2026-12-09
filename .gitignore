@@ -1,0 +1,23 @@
+# Dependencies
+node_modules
+dist
+dist-ssr
+*.local
+
+# Environment files (NEVER commit .env secrets to GitHub — set them in Vercel Environment Variables!)
+.env
+.env.local
+.env.development
+.env.production
+.env.*.local
+
+# Vercel & Build caches
+.vercel
+*.tsbuildinfo
+
+# Logs & OS
+logs
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

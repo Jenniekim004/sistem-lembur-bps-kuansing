@@ -1,0 +1,137 @@
+export type StatusKepegawaian = 'PNS' | 'PPPK'
+
+export type PermintaanStatus = 'menunggu' | 'disetujui' | 'ditolak'
+
+export type LaporanStatus = 'berlangsung' | 'selesai'
+
+export type NavTabId = 'absensi' | 'arsip' | 'permintaan' | 'admin' | 'sptpl'
+
+export interface Pegawai {
+  id: string
+  nama: string
+  nip: string
+  golongan: string
+  jabatan: string
+  pangkat?: string
+  status_kepegawaian: StatusKepegawaian
+  is_pimpinan?: boolean
+  is_active: boolean
+  created_at?: string
+}
+
+export interface KepalaBpsInfo {
+  id?: string
+  nama: string
+  namaSptpl: string
+  nip: string
+  golongan: string
+  pangkat?: string
+  jabatan: string
+  jabatanKpa: string
+}
+
+export interface PegawaiSnapshot {
+  id: string
+  nama: string
+  nip: string
+  golongan: string
+  jabatan: string
+  status_kepegawaian: StatusKepegawaian
+}
+
+export interface PermintaanLembur {
+  id: string
+  dari: string
+  penandatangan_nama: string
+  penandatangan_nip: string
+  pegawai_list: PegawaiSnapshot[]
+  tanggal_mulai: string
+  tanggal_selesai: string
+  tanggal_list?: string[]
+  kegiatan: string
+  alasan: string
+  tanggal_form: string
+  kode_akun: string
+  status: PermintaanStatus
+  catatan_admin?: string | null
+  nomor_spkl?: string | null
+  tanggal_spkl?: string | null
+  created_at: string
+  updated_at?: string
+}
+
+export interface LaporanLembur {
+  id: string
+  pegawai_id: string
+  nama_pegawai: string
+  nip_pegawai: string
+  golongan: string
+  jabatan: string
+  status_kepegawaian: StatusKepegawaian
+  tanggal: string
+  jam_datang: string
+  jam_pulang: string | null
+  potongan_istirahat_menit: number
+  durasi_menit: number
+  jumlah_jam: number
+  kode_akun: string
+  uraian_kegiatan: string
+  output_dicapai: string
+  foto_urls: string[]
+  status: LaporanStatus
+  created_at: string
+  updated_at?: string
+}
+
+export interface SptplPegawaiEntry {
+  pegawai_id: string
+  laporan_id: string
+  nama: string
+  nip: string
+  golongan: string
+  jabatan: string
+  jumlah_jam: number
+  uraian_pekerjaan: string
+  jam_datang: string
+  jam_pulang: string | null
+}
+
+export interface SptplArsip {
+  id: string
+  nomor_surat: string
+  tanggal_surat: string
+  tanggal_lembur: string
+  kategori: StatusKepegawaian
+  daftar_pegawai: SptplPegawaiEntry[]
+  total_pegawai: number
+  total_jam: number
+  created_by?: string | null
+  created_at: string
+}
+
+export interface OvertimeCalculation {
+  isValid: boolean
+  errorMessage?: string
+  rawMinutes: number
+  breakDeductionMinutes: number
+  uncappedMinutes: number
+  finalMinutes: number
+  finalHours: number
+  isCappedAtMax: boolean
+  isMorningToAfternoon: boolean
+  isAfternoonToNight: boolean
+  formattedDuration: string
+  explanation: string
+}
+
+export interface AdminUser {
+  id: string
+  email: string
+}
+
+export interface ToastMessage {
+  id: string
+  type: 'success' | 'error' | 'info'
+  title: string
+  description?: string
+}
