@@ -7,9 +7,7 @@ import {
   FileSpreadsheet,
   PanelLeftClose,
   PanelLeftOpen,
-  Database,
   LogOut,
-  CloudOff,
   UserCheck,
   Sun,
   Moon,
@@ -75,7 +73,6 @@ interface AppShellProps {
   activeTab: NavTabId
   onSelectTab: (tab: NavTabId) => void
   pendingCount: number
-  isLiveSupabase: boolean
   loggedInPegawai: Pegawai | null
   adminUser: AdminUser | null
   theme: AutoThemeState
@@ -87,7 +84,6 @@ export function AppShell({
   activeTab,
   onSelectTab,
   pendingCount,
-  isLiveSupabase,
   loggedInPegawai,
   adminUser,
   theme,
@@ -318,30 +314,6 @@ export function AppShell({
                   <UserCheck className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--bps-green)' }} />
                 )}
                 <span className="max-w-[160px] truncate">{activeUserLabel}</span>
-              </span>
-
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
-                style={{
-                  backgroundColor: isLiveSupabase
-                    ? 'var(--bps-green-soft)'
-                    : 'var(--bps-orange-soft)',
-                  color: isLiveSupabase ? 'var(--bps-green)' : 'var(--bps-orange)',
-                }}
-                title={
-                  isLiveSupabase
-                    ? 'Terhubung langsung ke database dan storage Supabase'
-                    : 'Mode Demo Lokal aktif (isi .env untuk koneksi Supabase)'
-                }
-              >
-                {isLiveSupabase ? (
-                  <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                ) : (
-                  <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span className="hidden xl:inline">
-                  {isLiveSupabase ? 'Supabase Aktif' : 'Demo Lokal'}
-                </span>
               </span>
 
               <button

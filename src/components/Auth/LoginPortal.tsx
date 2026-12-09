@@ -1,23 +1,17 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
-  CloudOff,
-  Database,
   KeyRound,
   Lock,
   LogIn,
-  Moon,
   RefreshCw,
   ShieldCheck,
   Sparkles,
-  Sun,
-  SunMoon,
   UserCheck,
 } from 'lucide-react'
 import { BPS_INFO } from '../../lib/constants'
 import { normalizeNip } from '../../lib/overtime'
 import { repository } from '../../lib/repository'
-import type { AutoThemeState } from '../../lib/theme'
 import { GlassSelect, type GlassSelectOption } from '../Common/GlassSelect'
 import type { AdminUser, Pegawai } from '../../types'
 
@@ -26,7 +20,6 @@ interface LoginPortalProps {
   loadingPegawai: boolean
   loadError: string | null
   isLiveSupabase: boolean
-  theme: AutoThemeState
   onRetryLoad: () => void
   onPegawaiLogin: (pegawai: Pegawai) => void
   onAdminLogin: (admin: AdminUser) => void
@@ -37,7 +30,6 @@ export function LoginPortal({
   loadingPegawai,
   loadError,
   isLiveSupabase,
-  theme,
   onRetryLoad,
   onPegawaiLogin,
   onAdminLogin,
@@ -138,8 +130,8 @@ export function LoginPortal({
               className="flex h-24 w-24 items-center justify-center rounded-3xl p-2 shadow-sm transition-transform duration-300 hover:scale-[1.03]"
               style={{
                 backgroundColor: 'rgba(255, 255, 255, 0.94)',
-                border: '1px solid rgba(109, 74, 255, 0.14)',
-                boxShadow: '0 10px 24px rgba(109, 74, 255, 0.12)',
+                border: '1px solid rgba(45, 110, 196, 0.14)',
+                boxShadow: '0 10px 24px rgba(45, 110, 196, 0.11)',
               }}
             >
               <img
@@ -365,11 +357,6 @@ export function LoginPortal({
                 <LogIn className="h-4 w-4" aria-hidden="true" />
                 <span>Masuk sebagai Pegawai</span>
               </button>
-
-              <p className="text-center text-xs leading-relaxed" style={{ color: 'var(--ink-tertiary)' }}>
-                Akses Absensi Lembur, Laporan Hasil Lembur (PDF &amp; Excel), Arsip, dan Form
-                Permintaan Lembur.
-              </p>
             </form>
           ) : (
             /* TAB 2: ADMIN / TU LOGIN (Supabase Auth) */
@@ -436,21 +423,15 @@ export function LoginPortal({
                 <span>{adminLoading ? 'Memverifikasi...' : 'Masuk sebagai Admin / TU'}</span>
               </button>
 
-              <div
-                className="rounded-xl px-3.5 py-2.5 text-xs leading-relaxed"
-                style={{
-                  backgroundColor: 'var(--surface-secondary)',
-                  color: 'var(--ink-secondary)',
-                  border: '1px solid var(--separator)',
-                }}
-              >
-                {isLiveSupabase ? (
-                  <span>
-                    Login <strong>Kasubbag Umum / Admin TU</strong> menggunakan akun terdaftar di{' '}
-                    <strong>Supabase Authentication &rarr; Users</strong> untuk persetujuan SPKL,
-                    Master Pegawai, dan Generator SPTPL.
-                  </span>
-                ) : (
+              {!isLiveSupabase && (
+                <div
+                  className="rounded-xl px-3.5 py-2.5 text-xs leading-relaxed"
+                  style={{
+                    backgroundColor: 'var(--surface-secondary)',
+                    color: 'var(--ink-secondary)',
+                    border: '1px solid var(--separator)',
+                  }}
+                >
                   <span>
                     <strong>Mode Demo Lokal:</strong> email{' '}
                     <code className="font-mono-tabular font-semibold" style={{ color: 'var(--ink-primary)' }}>
@@ -461,50 +442,11 @@ export function LoginPortal({
                       admin123
                     </code>
                   </span>
-                )}
-              </div>
+                </div>
+              )}
             </form>
           )}
         </section>
-
-        {/* Subtle Connection Status & Auto Day/Night Theme Pills underneath */}
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <span
-            className="liquid-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
-            style={{
-              color: isLiveSupabase ? 'var(--bps-green)' : 'var(--bps-orange)',
-            }}
-          >
-            {isLiveSupabase ? (
-              <Database className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <CloudOff className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span>
-              {isLiveSupabase
-                ? 'Terhubung ke Supabase Produksi'
-                : 'Mode Demo Lokal — Hubungkan Supabase di .env'}
-            </span>
-          </span>
-
-          <button
-            type="button"
-            onClick={theme.cyclePreference}
-            title={theme.tooltip}
-            aria-label={theme.tooltip}
-            className="liquid-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-opacity duration-200 hover:opacity-90"
-            style={{ color: 'var(--ink-primary)' }}
-          >
-            {theme.preference === 'auto' ? (
-              <SunMoon className="h-3.5 w-3.5" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
-            ) : theme.resolved === 'dark' ? (
-              <Moon className="h-3.5 w-3.5" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
-            ) : (
-              <Sun className="h-3.5 w-3.5" style={{ color: 'var(--bps-orange)' }} aria-hidden="true" />
-            )}
-            <span>{theme.shortLabel}</span>
-          </button>
-        </div>
       </div>
     </div>
   )

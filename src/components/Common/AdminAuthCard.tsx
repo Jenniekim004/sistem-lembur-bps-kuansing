@@ -117,20 +117,15 @@ export function AdminAuthCard({
           </button>
         </form>
 
-        <div
-          className="mt-5 rounded-xl px-3.5 py-3 text-xs leading-relaxed"
-          style={{
-            backgroundColor: 'var(--surface-secondary)',
-            color: 'var(--ink-secondary)',
-            border: '1px solid var(--separator)',
-          }}
-        >
-          {isLiveSupabase ? (
-            <p>
-              Autentikasi menggunakan <strong>Supabase Auth</strong>. Pastikan akun admin sudah
-              terdaftar pada menu Authentication &rarr; Users di dashboard Supabase Anda.
-            </p>
-          ) : (
+        {!isLiveSupabase && (
+          <div
+            className="mt-5 rounded-xl px-3.5 py-3 text-xs leading-relaxed"
+            style={{
+              backgroundColor: 'var(--surface-secondary)',
+              color: 'var(--ink-secondary)',
+              border: '1px solid var(--separator)',
+            }}
+          >
             <p>
               <strong>Mode Demo Lokal aktif:</strong> gunakan email{' '}
               <code className="font-mono-tabular font-semibold" style={{ color: 'var(--ink-primary)' }}>
@@ -142,8 +137,8 @@ export function AdminAuthCard({
               </code>{' '}
               untuk menguji fitur Admin &amp; SPTPL.
             </p>
-          )}
-        </div>
+          </div>
+        )}
       </section>
     </div>
   )

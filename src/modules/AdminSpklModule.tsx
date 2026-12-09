@@ -404,7 +404,7 @@ export function AdminSpklModule({
               style={{
                 backgroundColor: subView === 'spkl' ? 'var(--surface-solid)' : 'transparent',
                 color: subView === 'spkl' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
-                boxShadow: subView === 'spkl' ? '0 1px 4px rgba(45, 32, 92, 0.10)' : 'none',
+                boxShadow: subView === 'spkl' ? '0 1px 4px rgba(18, 42, 76, 0.10)' : 'none',
               }}
             >
               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -419,7 +419,7 @@ export function AdminSpklModule({
               style={{
                 backgroundColor: subView === 'pegawai' ? 'var(--surface-solid)' : 'transparent',
                 color: subView === 'pegawai' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
-                boxShadow: subView === 'pegawai' ? '0 1px 4px rgba(45, 32, 92, 0.10)' : 'none',
+                boxShadow: subView === 'pegawai' ? '0 1px 4px rgba(18, 42, 76, 0.10)' : 'none',
               }}
             >
               <Users className="h-3.5 w-3.5" aria-hidden="true" />

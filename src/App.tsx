@@ -176,7 +176,6 @@ export default function App() {
           loadingPegawai={loading}
           loadError={loadError}
           isLiveSupabase={isLiveSupabase}
-          theme={theme}
           onRetryLoad={() => void refreshAllData()}
           onPegawaiLogin={handlePegawaiLogin}
           onAdminLogin={handleAdminLogin}
@@ -192,7 +191,6 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         pendingCount={pendingCount}
-        isLiveSupabase={isLiveSupabase}
         loggedInPegawai={loggedInPegawai}
         adminUser={adminUser}
         theme={theme}
