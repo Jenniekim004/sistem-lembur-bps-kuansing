@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { LoginPortal } from './components/Auth/LoginPortal'
+import { SplashScreen } from './components/Common/SplashScreen'
 import { AppShell } from './components/Layout/AppShell'
 import { ToastBanner } from './components/Layout/ToastBanner'
 import { resolveKepalaBps } from './lib/constants'
@@ -32,6 +33,7 @@ export default function App() {
   const [loggedInPegawai, setLoggedInPegawai] = useState<Pegawai | null>(null)
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null)
   const [sessionReady, setSessionReady] = useState(false)
+  const [showSplash, setShowSplash] = useState(true)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
@@ -135,7 +137,7 @@ export default function App() {
   const handleAdminLogin = (user: AdminUser) => {
     setAdminUser(user)
     setActiveTab('admin')
-    notify('success', 'Berhasil Masuk sebagai Admin / TU', user.email)
+    notify('success', 'Berhasil Masuk sebagai Admin', user.email)
   }
 
   const handleSignOutAll = async () => {
@@ -166,19 +168,15 @@ export default function App() {
     }
   }, [isAdmin, activeTab])
 
-  if (!sessionReady) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center p-6">
-        <div className="liquid-glass rounded-2xl px-6 py-4 text-sm font-medium">
-          Memuat Sistem Lembur BPS Kabupaten Kuantan Singingi...
-        </div>
-      </div>
-    )
-  }
+  const handleSplashDone = useCallback(() => {
+    setShowSplash(false)
+  }, [])
 
-  if (!isAuthenticated) {
-    return (
-      <>
+  return (
+    <>
+      {showSplash && <SplashScreen ready={sessionReady} onDone={handleSplashDone} />}
+
+      {sessionReady && !isAuthenticated && (
         <LoginPortal
           pegawaiList={pegawaiList}
           loadingPegawai={loading}
@@ -188,88 +186,85 @@ export default function App() {
           onPegawaiLogin={handlePegawaiLogin}
           onAdminLogin={handleAdminLogin}
         />
-        <ToastBanner toasts={toasts} onDismiss={dismissToast} />
-      </>
-    )
-  }
+      )}
 
-  return (
-    <>
-      <AppShell
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        pendingCount={pendingCount}
-        loggedInPegawai={loggedInPegawai}
-        adminUser={adminUser}
-        theme={theme}
-        onSignOut={handleSignOutAll}
-      >
-        {activeTab === 'absensi' && (
-          <AttendanceModule
-            loggedInPegawai={loggedInPegawai}
-            pegawaiList={pegawaiList}
-            laporanList={laporanList}
-            kepalaBps={kepalaBps}
-            isLiveSupabase={isLiveSupabase}
-            onRefresh={refreshAllData}
-            onNotify={notify}
-          />
-        )}
+      {sessionReady && isAuthenticated && (
+        <AppShell
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          pendingCount={pendingCount}
+          loggedInPegawai={loggedInPegawai}
+          adminUser={adminUser}
+          theme={theme}
+          onSignOut={handleSignOutAll}
+        >
+          {activeTab === 'absensi' && (
+            <AttendanceModule
+              loggedInPegawai={loggedInPegawai}
+              pegawaiList={pegawaiList}
+              laporanList={laporanList}
+              kepalaBps={kepalaBps}
+              isLiveSupabase={isLiveSupabase}
+              onRefresh={refreshAllData}
+              onNotify={notify}
+            />
+          )}
 
-        {activeTab === 'arsip' && (
-          <ArchiveModule
-            laporanList={laporanList}
-            kepalaBps={kepalaBps}
-            loading={loading}
-            isAdmin={isAdmin}
-            onRefresh={refreshAllData}
-            onNotify={notify}
-          />
-        )}
+          {activeTab === 'arsip' && (
+            <ArchiveModule
+              laporanList={laporanList}
+              kepalaBps={kepalaBps}
+              loading={loading}
+              isAdmin={isAdmin}
+              onRefresh={refreshAllData}
+              onNotify={notify}
+            />
+          )}
 
-        {activeTab === 'permintaan' && (
-          <RequestModule
-            pegawaiList={pegawaiList}
-            permintaanList={permintaanList}
-            kepalaBps={kepalaBps}
-            isAdmin={isAdmin}
-            onRefresh={refreshAllData}
-            onNotify={notify}
-          />
-        )}
+          {activeTab === 'permintaan' && (
+            <RequestModule
+              pegawaiList={pegawaiList}
+              permintaanList={permintaanList}
+              kepalaBps={kepalaBps}
+              isAdmin={isAdmin}
+              onRefresh={refreshAllData}
+              onNotify={notify}
+            />
+          )}
 
-        {activeTab === 'admin' && isAdmin && (
-          <AdminSpklModule
-            adminUser={adminUser}
-            isLiveSupabase={isLiveSupabase}
-            pegawaiList={pegawaiList}
-            permintaanList={permintaanList}
-            kepalaBps={kepalaBps}
-            onAuthenticated={(user) => {
-              setAdminUser(user)
-              notify('success', 'Berhasil Masuk Admin', user.email)
-            }}
-            onRefresh={refreshAllData}
-            onNotify={notify}
-          />
-        )}
+          {activeTab === 'admin' && isAdmin && (
+            <AdminSpklModule
+              adminUser={adminUser}
+              isLiveSupabase={isLiveSupabase}
+              pegawaiList={pegawaiList}
+              permintaanList={permintaanList}
+              kepalaBps={kepalaBps}
+              onAuthenticated={(user) => {
+                setAdminUser(user)
+                notify('success', 'Berhasil Masuk sebagai Admin', user.email)
+              }}
+              onRefresh={refreshAllData}
+              onNotify={notify}
+            />
+          )}
 
-        {activeTab === 'sptpl' && isAdmin && (
-          <SptplModule
-            adminUser={adminUser}
-            isLiveSupabase={isLiveSupabase}
-            laporanList={laporanList}
-            sptplList={sptplList}
-            kepalaBps={kepalaBps}
-            onAuthenticated={(user) => {
-              setAdminUser(user)
-              notify('success', 'Berhasil Masuk Admin / TU', user.email)
-            }}
-            onRefresh={refreshAllData}
-            onNotify={notify}
-          />
-        )}
-      </AppShell>
+          {activeTab === 'sptpl' && isAdmin && (
+            <SptplModule
+              adminUser={adminUser}
+              isLiveSupabase={isLiveSupabase}
+              laporanList={laporanList}
+              sptplList={sptplList}
+              kepalaBps={kepalaBps}
+              onAuthenticated={(user) => {
+                setAdminUser(user)
+                notify('success', 'Berhasil Masuk sebagai Admin', user.email)
+              }}
+              onRefresh={refreshAllData}
+              onNotify={notify}
+            />
+          )}
+        </AppShell>
+      )}
 
       <ToastBanner toasts={toasts} onDismiss={dismissToast} />
     </>

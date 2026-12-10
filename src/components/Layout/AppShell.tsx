@@ -193,7 +193,7 @@ export function AppShell({
                   className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: 'var(--ink-tertiary)' }}
                 >
-                  Administrasi &amp; TU
+                  Admin
                 </p>
                 <ul className="space-y-1">
                   {adminNavs.map((item) => {

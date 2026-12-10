@@ -384,6 +384,127 @@ body {
 .stagger-children > *:nth-child(5) { animation-delay: 250ms; }
 .stagger-children > *:nth-child(n+6) { animation-delay: 290ms; }
 
+/* ============================================================================
+   SPLASH SCREEN (BPS KUANSING LOGO ZOOM-FADE) & PEGAWAI <-> ADMIN TAB MOTION
+   ============================================================================ */
+
+@keyframes splash-logo-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translate3d(0, 12px, 0);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+@keyframes splash-logo-zoom-vanish {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.34);
+    filter: blur(10px);
+  }
+}
+
+@keyframes splash-overlay-fade {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes splash-ring-breathe {
+  0%, 100% {
+    transform: scale(0.94);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.92;
+  }
+}
+
+@keyframes splash-shimmer {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(230%, 0, 0);
+  }
+}
+
+@keyframes tab-slide-from-right {
+  0% {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0) scale(0.985);
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes tab-slide-from-left {
+  0% {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0) scale(0.985);
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.splash-overlay-enter {
+  opacity: 1;
+}
+
+.splash-overlay-exit {
+  animation: splash-overlay-fade 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.splash-logo-enter {
+  will-change: transform, opacity, filter;
+  animation: splash-logo-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.splash-logo-zoom-out {
+  will-change: transform, opacity, filter;
+  animation: splash-logo-zoom-vanish 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.splash-ring-pulse {
+  animation: splash-ring-breathe 2.2s ease-in-out infinite;
+}
+
+.splash-progress-bar {
+  animation: splash-shimmer 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-tab-from-right {
+  will-change: transform, opacity, filter;
+  animation: tab-slide-from-right 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-tab-from-left {
+  will-change: transform, opacity, filter;
+  animation: tab-slide-from-left 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 /* Soft floating lavender & pearl orbs behind Liquid Glass */
 .ambient-orb-1 {
   background: radial-gradient(circle, var(--orb-violet) 0%, transparent 70%);

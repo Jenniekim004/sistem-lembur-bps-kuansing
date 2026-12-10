@@ -132,8 +132,8 @@ export function SptplModule({
   if (!adminUser) {
     return (
       <AdminAuthCard
-        title="Login Admin / TU — Generator SPTPL"
-        description="Masuk sebagai Admin / Tata Usaha untuk menarik data lembur PNS & PPPK otomatis, mengisi nomor surat, menyimpan ke arsip SPTPL, dan mencetak PDF."
+        title="Login Admin — Generator SPTPL"
+        description="Masuk sebagai Admin untuk menarik data lembur PNS & PPPK otomatis, mengisi nomor surat, menyimpan ke arsip SPTPL, dan mencetak PDF/Word."
         isLiveSupabase={isLiveSupabase}
         onAuthenticated={onAuthenticated}
       />
@@ -418,7 +418,7 @@ export function SptplModule({
               className="mb-1.5 block text-xs font-semibold uppercase tracking-wide"
               style={{ color: 'var(--ink-secondary)' }}
             >
-              Nomor Surat SPTPL (Input Manual Admin/TU)
+              Nomor Surat SPTPL (Input Manual Admin)
             </label>
             <input
               id="sptpl-nomor"

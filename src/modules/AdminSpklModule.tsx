@@ -784,7 +784,7 @@ export function AdminSpklModule({
                       }}
                     >
                       <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                      Khusus Edit Admin (Bu Fitri / TU)
+                      Khusus Edit Admin
                     </span>
                   </div>
                   <h3 className="text-lg font-bold tracking-tight" style={{ color: 'var(--ink-primary)' }}>

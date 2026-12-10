@@ -35,6 +35,7 @@ export function LoginPortal({
   onAdminLogin,
 }: LoginPortalProps) {
   const [roleTab, setRoleTab] = useState<'pegawai' | 'admin'>('pegawai')
+  const [hasSwitchedTab, setHasSwitchedTab] = useState(false)
 
   // Employee login state
   const [selectedPegawaiId, setSelectedPegawaiId] = useState('')
@@ -152,9 +153,9 @@ export function LoginPortal({
             </p>
           </div>
 
-          {/* Segmented Role Switcher: Pegawai vs Admin/TU */}
+          {/* Segmented Role Switcher: Pegawai vs Admin (Smooth Sliding Glass Pill) */}
           <div
-            className="mt-6 grid grid-cols-2 gap-1 rounded-2xl p-1"
+            className="relative mt-6 grid grid-cols-2 rounded-2xl p-1"
             style={{
               backgroundColor: 'var(--surface-secondary)',
               border: '1px solid var(--separator)',
@@ -162,23 +163,39 @@ export function LoginPortal({
             role="tablist"
             aria-label="Pilih peran masuk"
           >
+            {/* Animated Sliding Active Pill Indicator */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-1 left-1 top-1 w-[calc(50%-4px)] rounded-xl"
+              style={{
+                backgroundColor: 'var(--surface-solid)',
+                boxShadow:
+                  '0 3px 12px rgba(18, 42, 76, 0.10), inset 0 1px 0 var(--card-specular-border)',
+                transform:
+                  roleTab === 'pegawai' ? 'translate3d(0%, 0, 0)' : 'translate3d(100%, 0, 0)',
+                transition: 'transform 360ms cubic-bezier(0.22, 1.15, 0.36, 1)',
+              }}
+            />
+
             <button
               type="button"
               role="tab"
               aria-selected={roleTab === 'pegawai'}
               onClick={() => {
+                if (roleTab !== 'pegawai') setHasSwitchedTab(true)
                 setRoleTab('pegawai')
                 setPegawaiError(null)
               }}
-              className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-all"
+              className="relative z-10 flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors duration-200"
               style={{
-                backgroundColor: roleTab === 'pegawai' ? 'var(--surface-solid)' : 'transparent',
                 color: roleTab === 'pegawai' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
-                boxShadow:
-                  roleTab === 'pegawai' ? '0 2px 8px rgba(15, 35, 70, 0.08)' : 'none',
               }}
             >
-              <UserCheck className="h-4 w-4" aria-hidden="true" />
+              <UserCheck
+                className="h-4 w-4 transition-transform duration-300"
+                style={{ transform: roleTab === 'pegawai' ? 'scale(1.08)' : 'scale(0.96)' }}
+                aria-hidden="true"
+              />
               <span>Pegawai</span>
             </button>
 
@@ -187,24 +204,31 @@ export function LoginPortal({
               role="tab"
               aria-selected={roleTab === 'admin'}
               onClick={() => {
+                if (roleTab !== 'admin') setHasSwitchedTab(true)
                 setRoleTab('admin')
                 setAdminError(null)
               }}
-              className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-all"
+              className="relative z-10 flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors duration-200"
               style={{
-                backgroundColor: roleTab === 'admin' ? 'var(--surface-solid)' : 'transparent',
                 color: roleTab === 'admin' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
-                boxShadow: roleTab === 'admin' ? '0 2px 8px rgba(15, 35, 70, 0.08)' : 'none',
               }}
             >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              <span>Admin / TU</span>
+              <ShieldCheck
+                className="h-4 w-4 transition-transform duration-300"
+                style={{ transform: roleTab === 'admin' ? 'scale(1.08)' : 'scale(0.96)' }}
+                aria-hidden="true"
+              />
+              <span>Admin</span>
             </button>
           </div>
 
           {/* TAB 1: PEGAWAI LOGIN (Nama + NIP) */}
           {roleTab === 'pegawai' ? (
-            <form onSubmit={handlePegawaiSubmit} className="mt-6 space-y-4">
+            <form
+              key="form-pegawai"
+              onSubmit={handlePegawaiSubmit}
+              className={`mt-6 space-y-4 ${hasSwitchedTab ? 'animate-tab-from-left' : ''}`}
+            >
               {isLiveSupabase && (loadError || (!loadingPegawai && pegawaiList.length === 0)) && (
                 <div
                   className="rounded-xl p-3.5 text-xs leading-relaxed"
@@ -359,15 +383,19 @@ export function LoginPortal({
               </button>
             </form>
           ) : (
-            /* TAB 2: ADMIN / TU LOGIN (Supabase Auth) */
-            <form onSubmit={handleAdminSubmit} className="mt-6 space-y-4">
+            /* TAB 2: ADMIN LOGIN (Supabase Auth) */
+            <form
+              key="form-admin"
+              onSubmit={handleAdminSubmit}
+              className="animate-tab-from-right mt-6 space-y-4"
+            >
               <div>
                 <label
                   htmlFor="portal-admin-email"
                   className="mb-1.5 block text-xs font-semibold uppercase tracking-wide"
                   style={{ color: 'var(--ink-secondary)' }}
                 >
-                  Email Admin / Tata Usaha
+                  Email Admin
                 </label>
                 <input
                   id="portal-admin-email"
@@ -420,7 +448,7 @@ export function LoginPortal({
 
               <button type="submit" disabled={adminLoading} className="btn-prominent w-full">
                 <LogIn className="h-4 w-4" aria-hidden="true" />
-                <span>{adminLoading ? 'Memverifikasi...' : 'Masuk sebagai Admin / TU'}</span>
+                <span>{adminLoading ? 'Memverifikasi...' : 'Masuk sebagai Admin'}</span>
               </button>
 
               {!isLiveSupabase && (

@@ -60,7 +60,7 @@ export function AdminAuthCard({
               className="mb-1.5 block text-xs font-semibold uppercase tracking-wide"
               style={{ color: 'var(--ink-secondary)' }}
             >
-              Email Admin / Tata Usaha
+              Email Admin
             </label>
             <input
               id="admin-email"
