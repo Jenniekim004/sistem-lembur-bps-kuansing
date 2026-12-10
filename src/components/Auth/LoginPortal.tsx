@@ -123,7 +123,7 @@ export function LoginPortal({
         {/* Main Floating Liquid Glass Portal Card */}
         <section
           className="liquid-glass-elevated rounded-3xl p-5 sm:p-7"
-          aria-label="Gerbang Masuk Sistem Lembur BPS Kabupaten Kuantan Singingi"
+          aria-label={`Gerbang Masuk ${BPS_INFO.appName} — ${BPS_INFO.appFullName} ${BPS_INFO.satkerFull}`}
         >
           {/* Institutional Header with Official Web Logo */}
           <div className="flex flex-col items-center text-center">
@@ -143,12 +143,18 @@ export function LoginPortal({
             </div>
 
             <h1
-              className="mt-4 text-xl font-bold tracking-tight sm:text-2xl"
+              className="mt-4 text-2xl font-extrabold tracking-wide sm:text-[26px]"
               style={{ color: 'var(--ink-primary)' }}
             >
-              Sistem Lembur Otomatis
+              {BPS_INFO.appName}
             </h1>
-            <p className="mt-1 text-sm font-medium" style={{ color: 'var(--ink-secondary)' }}>
+            <p
+              className="mt-1 text-xs font-semibold leading-snug sm:text-[13px]"
+              style={{ color: 'var(--ink-secondary)' }}
+            >
+              {BPS_INFO.appFullName}
+            </p>
+            <p className="mt-0.5 text-xs font-medium" style={{ color: 'var(--ink-tertiary)' }}>
               {BPS_INFO.satkerFull}
             </p>
           </div>

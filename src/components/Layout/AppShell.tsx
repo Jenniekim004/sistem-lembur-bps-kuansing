@@ -142,10 +142,16 @@ export function AppShell({
               />
             </div>
             <p
-              className="mt-2.5 text-sm font-bold tracking-tight"
+              className="mt-2.5 text-base font-extrabold tracking-wide"
               style={{ color: 'var(--ink-primary)' }}
             >
-              Sistem Lembur Otomatis
+              {BPS_INFO.appName}
+            </p>
+            <p
+              className="mt-0.5 text-[11px] font-medium leading-snug"
+              style={{ color: 'var(--ink-secondary)' }}
+            >
+              {BPS_INFO.appFullName}
             </p>
           </div>
 

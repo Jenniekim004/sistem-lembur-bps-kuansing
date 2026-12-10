@@ -1,6 +1,8 @@
 import type { KepalaBpsInfo, Pegawai } from '../types'
 
 export const BPS_INFO = {
+  appName: 'SIJALUR',
+  appFullName: 'Sistem Informasi Jadwal & Administrasi Lembur',
   instansi: 'BADAN PUSAT STATISTIK',
   satker: 'KABUPATEN KUANTAN SINGINGI',
   satkerFull: 'BPS Kabupaten Kuantan Singingi',
@@ -54,7 +56,7 @@ export function extractNamaSptpl(fullName: string): string {
 
 /**
  * Dynamically resolve the active Kepala BPS Kabupaten Kuantan Singingi from Master Pegawai (`is_pimpinan = true`).
- * Whenever Admin (Bu Fitri / TU) edits Kepala BPS or assigns a new Kepala BPS, every PDF & Excel updates automatically.
+ * Whenever Admin edits Kepala BPS or assigns a new Kepala BPS, every PDF & Excel updates automatically.
  */
 export function resolveKepalaBps(pegawaiList: Pegawai[]): KepalaBpsInfo {
   const pimpinan =

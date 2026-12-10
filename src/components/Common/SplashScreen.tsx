@@ -48,7 +48,7 @@ export function SplashScreen({ ready, onDone }: SplashScreenProps) {
       }}
       role="status"
       aria-live="polite"
-      aria-label="Memuat Sistem Lembur Otomatis BPS Kabupaten Kuantan Singingi"
+      aria-label={`Memuat ${BPS_INFO.appName} — ${BPS_INFO.appFullName} ${BPS_INFO.satkerFull}`}
     >
       {/* Expanding Soft Blue Aura Rings behind Logo */}
       <div className="relative flex flex-col items-center">
@@ -79,12 +79,18 @@ export function SplashScreen({ ready, onDone }: SplashScreenProps) {
             </div>
 
             <p
-              className="mt-5 text-base font-bold tracking-tight sm:text-lg"
+              className="mt-5 text-xl font-extrabold tracking-wide sm:text-2xl"
               style={{ color: 'var(--ink-primary)' }}
             >
-              Sistem Lembur Otomatis
+              {BPS_INFO.appName}
             </p>
-            <p className="mt-0.5 text-xs font-medium" style={{ color: 'var(--ink-secondary)' }}>
+            <p
+              className="mt-1 text-xs font-semibold sm:text-[13px]"
+              style={{ color: 'var(--ink-secondary)' }}
+            >
+              {BPS_INFO.appFullName}
+            </p>
+            <p className="mt-0.5 text-[11px] font-medium" style={{ color: 'var(--ink-tertiary)' }}>
               {BPS_INFO.satkerFull}
             </p>
 

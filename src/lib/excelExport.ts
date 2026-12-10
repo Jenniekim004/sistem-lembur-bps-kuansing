@@ -144,7 +144,7 @@ export async function buildLaporanLemburWorkbookBuffer(
   const jadwalLabel = formatMultipleDatesExcel(sorted.map((item) => item.tanggal))
 
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'Sistem Lembur Otomatis BPS Kabupaten Kuantan Singingi'
+  workbook.creator = 'SIJALUR — BPS Kabupaten Kuantan Singingi'
   workbook.created = new Date()
 
   const sheetName = sanitizeFilePart(primary.nama_pegawai).slice(0, 28) || 'Laporan_Lembur'
