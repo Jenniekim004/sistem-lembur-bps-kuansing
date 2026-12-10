@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { BPS_INFO } from '@/lib/constants'
+import { BPS_INFO } from '@shared/constants'
 
 export const dynamic = 'force-dynamic'
 

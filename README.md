@@ -2,29 +2,64 @@
 
 Aplikasi web full-stack **BPS Kabupaten Kuantan Singingi** yang dibangun dengan **Next.js 15 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4 (Soft Blue Apple HIG Liquid Glass)**, **Lucide Icons**, **Supabase**, **docx**, dan **ExcelJS**.
 
-## Fitur Utama
-- **Verifikasi 2 Langkah Google Authenticator (2FA TOTP 6 Digit)** wajib untuk Pegawai & Admin, dilengkapi **Panel Super Admin** untuk reset 2FA Admin & Pegawai jika HP hilang/diganti.
-- **Modul Absensi & Laporan Hasil Lembur**: hitung jam lembur otomatis (maks. 8 jam/hari, potongan istirahat 12:00–13:00 otomatis untuk lembur pagi–sore), upload minimal 2 foto dokumentasi terkompresi ke Supabase Storage bucket `dokumentasi-lembur`, ekspor **PDF A4 Portrait** & **Excel (`.xlsx`)** resmi BPS.
-- **Modul Form Permintaan Lembur**: multi-tanggal (kalender interaktif), ekspor **PDF** & **Word (`.docx`)** resmi BPS.
-- **Modul Admin, Master Pegawai & SPKL**: persetujuan permintaan, pengelolaan Master Pegawai & Kepala BPS dinamis, nomor SPKL editable, cetak PDF & unduh **Word (`.docx`)**.
-- **Modul Generator SPTPL Otomatis (PNS & PPPK)**: tarik data otomatis dari `laporan_lembur` berdasarkan tanggal & status kepegawaian, nomor surat editable, simpan ke `sptpl_arsip`, cetak PDF & unduh **Word (`.docx`)**.
-- **API Route Kesehatan Server**: `GET /api/health`.
+## Struktur Folder (Terpisah Rapi: Frontend, Backend, Shared & Database)
 
-## Variabel Lingkungan (`.env.local` / Vercel)
-Salin `.env.example` menjadi `.env.local` (atau atur di **Vercel Environment Variables**):
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+```text
+sistem-lembur-bps/
+├── public/                              # Aset statis publik (logo-bps.png, logo-bps-web.png)
+├── supabase/                            # Skrip Database SQL PostgreSQL & RLS
+│   ├── schema.sql                       # 4 tabel utama, RLS, & bucket dokumentasi-lembur
+│   ├── seed-pegawai.sql                 # Data master 37 pegawai BPS Kab. Kuantan Singingi
+│   ├── mfa-totp.sql                     # Verifikasi 2FA Google Authenticator Pegawai server-side
+│   └── super-admin.sql                  # Peran Super Admin & pemulihan/reset 2FA
+│
+└── src/
+    ├── app/                             # Next.js 15 App Router (Halaman + Server API Routes)
+    │   ├── layout.tsx                   # Root layout, Metadata, Viewport, & inisialisasi tema
+    │   ├── page.tsx                     # Halaman utama aplikasi SIJALUR
+    │   ├── globals.css                  # Tema Soft Blue Liquid Glass, animasi, & @media print A4
+    │   └── api/
+    │       └── health/route.ts          # Backend API: GET /api/health (status server & Supabase)
+    │
+    ├── backend/                         # BACKEND — Database, Auth 2FA, Logic, & Document Exporters
+    │   ├── config/
+    │   │   └── supabase.ts              # Koneksi & inisialisasi Supabase Client
+    │   ├── services/
+    │   │   ├── repository.ts            # CRUD Supabase, Storage upload/delete, 2FA MFA, & Super Admin RPC
+    │   │   ├── totp.ts                  # Kriptografi TOTP RFC 6238 & generator QR lokal
+    │   │   └── overtime.ts              # Mesin hitung jam lembur, potongan istirahat, & format tanggal ID
+    │   ├── exporters/
+    │   │   ├── wordExport.ts            # Generator resmi Word (.docx): Permintaan, SPKL, SPTPL
+    │   │   └── excelExport.ts           # Generator resmi Excel (.xlsx): Laporan Hasil Lembur + foto
+    │   └── data/
+    │       └── demoData.ts              # Data fallback lokal (jika .env belum diisi)
+    │
+    ├── frontend/                        # FRONTEND — Seluruh Tampilan UI, Modul, Komponen & Hooks
+    │   ├── SijalurApp.tsx               # Root Client Shell & manajemen sesi
+    │   ├── hooks/
+    │   │   └── useAutoTheme.ts          # Hook tema otomatis Siang (06:00–17:59) & Malam (18:00–05:59)
+    │   ├── modules/                     # 5 Modul Halaman Utama
+    │   │   ├── AttendanceModule.tsx     # Absensi Datang/Pulang & Form Laporan Lembur
+    │   │   ├── ArchiveModule.tsx        # Arsip Laporan (PDF & Excel) + Hapus Admin
+    │   │   ├── RequestModule.tsx        # Form Permintaan Lembur Multi-Tanggal (PDF & Word)
+    │   │   ├── AdminSpklModule.tsx      # Persetujuan SPKL, Master Pegawai, Kepala BPS, & Panel Super Admin 2FA
+    │   │   └── SptplModule.tsx          # Generator SPTPL PNS & PPPK Otomatis (PDF & Word)
+    │   └── components/                  # Komponen UI Reusable
+    │       ├── Auth/                    # LoginPortal, OtpCodeInput, TotpChallengeCard
+    │       ├── Common/                  # SplashScreen, GlassSelect, MultiDatePicker, PrintModal, ConfirmDialog, AdminAuthCard, StatusBadge
+    │       ├── Layout/                  # AppShell, ToastBanner
+    │       └── PrintTemplates/          # KopSuratBps, LaporanLemburPrint, PermintaanLemburPrint, SpklPrint, SptplPrint
+    │
+    └── shared/                          # SHARED — Konstanta & Tipe Data Bersama
+        ├── constants.ts                 # Identitas SIJALUR, BPS Kuansing, & resolveKepalaBps
+        └── types.ts                     # Seluruh TypeScript Interfaces (Pegawai, Laporan, SPKL, SPTPL, 2FA)
 ```
-*(Konfigurasi `next.config.ts` juga otomatis mendukung fallback `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` untuk kompatibilitas mulus di Vercel.)*
 
-## Skema SQL Supabase
-Jalankan file berikut di **Supabase Dashboard → SQL Editor** sesuai urutan:
-1. `supabase/schema.sql` — 4 tabel utama + RLS + bucket `dokumentasi-lembur`
-2. `supabase/seed-pegawai.sql` — data master pegawai BPS Kabupaten Kuantan Singingi
-3. `supabase/mfa-totp.sql` — verifikasi Google Authenticator Pegawai server-side
-4. `supabase/super-admin.sql` — peran Super Admin & fungsi pemulihan 2FA Admin/Pegawai
+## Path Aliases (`tsconfig.json`)
+- `@frontend/*` &rarr; `src/frontend/*`
+- `@backend/*` &rarr; `src/backend/*`
+- `@shared/*` &rarr; `src/shared/*`
+- `@/*` &rarr; `src/*`
 
 ## Menjalankan Secara Lokal
 ```bash
