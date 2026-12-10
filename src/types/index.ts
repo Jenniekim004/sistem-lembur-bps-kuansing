@@ -129,6 +129,48 @@ export interface AdminUser {
   email: string
 }
 
+export interface PegawaiMfaBeginResult {
+  enrolled: boolean
+  secret?: string
+  qrCodeDataUrl?: string
+  otpauthUri?: string
+  nama: string
+  nip: string
+}
+
+export interface PegawaiMfaVerifyResult {
+  valid: boolean
+  newlyEnrolled?: boolean
+  error?: string
+}
+
+export interface PegawaiMfaStatus {
+  pegawai_id: string
+  enabled: boolean
+  enrolled_at?: string | null
+  last_verified_at?: string | null
+}
+
+export type AdminMfaChallengeState =
+  | {
+      status: 'needs_enroll'
+      adminUser: AdminUser
+      factorId: string
+      secret: string
+      qrCodeDataUrl: string
+      otpauthUri: string
+    }
+  | {
+      status: 'needs_verify'
+      adminUser: AdminUser
+      factorId: string
+    }
+
+export interface AdminSessionStatus {
+  verifiedAdmin: AdminUser | null
+  pendingMfa: AdminMfaChallengeState | null
+}
+
 export interface ToastMessage {
   id: string
   type: 'success' | 'error' | 'info'

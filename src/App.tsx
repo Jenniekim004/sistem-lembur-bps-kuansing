@@ -13,6 +13,7 @@ import { RequestModule } from './modules/RequestModule'
 import { AdminSpklModule } from './modules/AdminSpklModule'
 import { SptplModule } from './modules/SptplModule'
 import type {
+  AdminMfaChallengeState,
   AdminUser,
   LaporanLembur,
   NavTabId,
@@ -32,6 +33,7 @@ export default function App() {
   const [sptplList, setSptplList] = useState<SptplArsip[]>([])
   const [loggedInPegawai, setLoggedInPegawai] = useState<Pegawai | null>(null)
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null)
+  const [pendingAdminMfa, setPendingAdminMfa] = useState<AdminMfaChallengeState | null>(null)
   const [sessionReady, setSessionReady] = useState(false)
   const [showSplash, setShowSplash] = useState(true)
   const [loading, setLoading] = useState(true)
@@ -96,30 +98,42 @@ export default function App() {
   useEffect(() => {
     void Promise.all([
       refreshAllData(),
-      repository.getAdminSession().then((sessionUser) => {
-        setAdminUser(sessionUser)
+      repository.getAdminSessionStatus().then((status) => {
+        setAdminUser(status.verifiedAdmin)
+        setPendingAdminMfa(status.pendingMfa)
       }),
     ]).finally(() => {
       setSessionReady(true)
     })
 
-    if (!supabase) return
+    const sb = supabase
+    if (!sb) return
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        setAdminUser({
-          id: session.user.id,
-          email: session.user.email ?? 'admin@bpskuansing.go.id',
-        })
-      } else {
+    } = sb.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
         setAdminUser(null)
+        setPendingAdminMfa(null)
+        return
       }
+      // Enforce AAL2 (Google Authenticator verified) before entering AppShell;
+      // do not re-enroll here so LoginPortal's active QR setup is never disrupted.
+      void sb.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data: aalData }) => {
+        if (aalData?.currentLevel === 'aal2') {
+          setAdminUser({
+            id: session.user.id,
+            email: session.user.email ?? 'admin@bpskuansing.go.id',
+          })
+          setPendingAdminMfa(null)
+        } else {
+          setAdminUser(null)
+        }
+      })
     })
     return () => subscription.unsubscribe()
   }, [refreshAllData])
 
-  const handlePegawaiLogin = (pegawai: Pegawai) => {
+  const handlePegawaiLogin = (pegawai: Pegawai, newlyEnrolledMfa = false) => {
     setLoggedInPegawai(pegawai)
     try {
       sessionStorage.setItem(PEGAWAI_SESSION_KEY, pegawai.id)
@@ -129,22 +143,32 @@ export default function App() {
     setActiveTab('absensi')
     notify(
       'success',
-      `Selamat datang, ${pegawai.nama}`,
+      newlyEnrolledMfa
+        ? `Google Authenticator Aktif • Selamat datang, ${pegawai.nama}`
+        : `Selamat datang, ${pegawai.nama}`,
       `${pegawai.status_kepegawaian} • Gol. ${pegawai.golongan} • ${pegawai.jabatan}`
     )
   }
 
-  const handleAdminLogin = (user: AdminUser) => {
+  const handleAdminLogin = (user: AdminUser, newlyEnrolledMfa = false) => {
     setAdminUser(user)
+    setPendingAdminMfa(null)
     setActiveTab('admin')
-    notify('success', 'Berhasil Masuk sebagai Admin', user.email)
+    notify(
+      'success',
+      newlyEnrolledMfa
+        ? 'Google Authenticator Admin Aktif'
+        : 'Berhasil Masuk sebagai Admin',
+      user.email
+    )
   }
 
   const handleSignOutAll = async () => {
-    if (adminUser) {
+    if (adminUser || pendingAdminMfa) {
       await repository.signOutAdmin()
     }
     setAdminUser(null)
+    setPendingAdminMfa(null)
     setLoggedInPegawai(null)
     try {
       sessionStorage.removeItem(PEGAWAI_SESSION_KEY)
@@ -182,6 +206,8 @@ export default function App() {
           loadingPegawai={loading}
           loadError={loadError}
           isLiveSupabase={isLiveSupabase}
+          initialPendingAdminMfa={pendingAdminMfa}
+          onCancelPendingAdminMfa={() => setPendingAdminMfa(null)}
           onRetryLoad={() => void refreshAllData()}
           onPegawaiLogin={handlePegawaiLogin}
           onAdminLogin={handleAdminLogin}

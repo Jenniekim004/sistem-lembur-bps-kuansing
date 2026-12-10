@@ -6,10 +6,22 @@ import {
   INITIAL_DEMO_SPTPL,
 } from './demoData'
 import { isSupabaseConfigured, supabase } from './supabase'
+import {
+  buildOtpAuthUri,
+  generateQrDataUrl,
+  generateRandomBase32Secret,
+  TOTP_ISSUER,
+  verifyTotpCodeLocal,
+} from './totp'
 import type {
+  AdminMfaChallengeState,
+  AdminSessionStatus,
   AdminUser,
   LaporanLembur,
   Pegawai,
+  PegawaiMfaBeginResult,
+  PegawaiMfaStatus,
+  PegawaiMfaVerifyResult,
   PegawaiSnapshot,
   PermintaanLembur,
   PermintaanStatus,
@@ -25,7 +37,16 @@ const STORAGE_KEYS = {
   sptpl: 'bps_lembur_demo_sptpl_v2',
   adminSession: 'bps_lembur_demo_admin_v2',
   pegawaiSession: 'bps_lembur_pegawai_session_v2',
+  demoPegawaiMfa: 'sijalur_demo_pegawai_mfa_v1',
+  demoAdminMfa: 'sijalur_demo_admin_mfa_v1',
 } as const
+
+interface DemoMfaRecord {
+  secret: string
+  enabled: boolean
+  enrolled_at?: string | null
+  last_verified_at?: string | null
+}
 
 function readLocal<T>(key: string, fallback: T): T {
   try {
@@ -349,26 +370,134 @@ export const repository = {
   },
 
   /* =========================================================================
-     AUTH ADMIN (Supabase Auth di Produksi, Demo Admin hanya jika .env kosong)
+     AUTH ADMIN + GOOGLE AUTHENTICATOR MFA (Supabase Auth Native TOTP AAL2)
      ========================================================================= */
-  async getAdminSession(): Promise<AdminUser | null> {
+  async prepareAdminMfaChallenge(adminUser: AdminUser): Promise<AdminMfaChallengeState> {
     if (supabase) {
-      const { data, error } = await supabase.auth.getSession()
-      if (error || !data.session?.user) return null
+      const { data: factorsData, error: listErr } = await supabase.auth.mfa.listFactors()
+      if (listErr) {
+        throw new Error(
+          `Gagal memeriksa status Google Authenticator Admin: ${listErr.message}`
+        )
+      }
+
+      const verifiedTotp = factorsData.totp.find((f) => f.status === 'verified')
+      if (verifiedTotp) {
+        return {
+          status: 'needs_verify',
+          adminUser,
+          factorId: verifiedTotp.id,
+        }
+      }
+
+      // Clean up any abandoned unverified factors from previous interrupted setup
+      const staleUnverified = (factorsData.all ?? []).filter(
+        (f) => f.factor_type === 'totp' && f.status === 'unverified'
+      )
+      for (const stale of staleUnverified) {
+        await supabase.auth.mfa.unenroll({ factorId: stale.id })
+      }
+
+      const { data: enrolled, error: enrollErr } = await supabase.auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: 'SIJALUR Admin Authenticator',
+        issuer: TOTP_ISSUER,
+      })
+
+      if (enrollErr || !enrolled?.totp) {
+        throw new Error(
+          enrollErr?.message ||
+            'Gagal mengaktifkan QR Code Google Authenticator untuk akun Admin.'
+        )
+      }
+
+      const otpauthUri =
+        enrolled.totp.uri || buildOtpAuthUri(adminUser.email, enrolled.totp.secret)
+      const qrCodeDataUrl = await generateQrDataUrl(otpauthUri).catch(
+        () => enrolled.totp.qr_code
+      )
+
       return {
-        id: data.session.user.id,
-        email: data.session.user.email ?? 'admin@bpskuansing.go.id',
+        status: 'needs_enroll',
+        adminUser,
+        factorId: enrolled.id,
+        secret: enrolled.totp.secret,
+        qrCodeDataUrl,
+        otpauthUri,
       }
     }
-    try {
-      const raw = sessionStorage.getItem(STORAGE_KEYS.adminSession)
-      return raw ? (JSON.parse(raw) as AdminUser) : null
-    } catch {
-      return null
+
+    // Local Demo Mode fallback
+    const stored = readLocal<DemoMfaRecord | null>(STORAGE_KEYS.demoAdminMfa, null)
+    if (stored?.enabled) {
+      return {
+        status: 'needs_verify',
+        adminUser,
+        factorId: 'demo-admin-totp',
+      }
+    }
+    const secret = stored?.secret || generateRandomBase32Secret()
+    writeLocal<DemoMfaRecord>(STORAGE_KEYS.demoAdminMfa, {
+      secret,
+      enabled: false,
+    })
+    const otpauthUri = buildOtpAuthUri(adminUser.email, secret)
+    const qrCodeDataUrl = await generateQrDataUrl(otpauthUri)
+    return {
+      status: 'needs_enroll',
+      adminUser,
+      factorId: 'demo-admin-totp',
+      secret,
+      qrCodeDataUrl,
+      otpauthUri,
     }
   },
 
-  async signInAdmin(email: string, password: string): Promise<AdminUser> {
+  async getAdminSessionStatus(): Promise<AdminSessionStatus> {
+    if (supabase) {
+      const { data, error } = await supabase.auth.getSession()
+      if (error || !data.session?.user) {
+        return { verifiedAdmin: null, pendingMfa: null }
+      }
+      const adminUser: AdminUser = {
+        id: data.session.user.id,
+        email: data.session.user.email ?? 'admin@bpskuansing.go.id',
+      }
+      const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+      if (aalData?.currentLevel === 'aal2') {
+        return { verifiedAdmin: adminUser, pendingMfa: null }
+      }
+      // Session exists at AAL1 (password passed, Google Authenticator still required)
+      try {
+        const pendingMfa = await this.prepareAdminMfaChallenge(adminUser)
+        return { verifiedAdmin: null, pendingMfa }
+      } catch {
+        return { verifiedAdmin: null, pendingMfa: null }
+      }
+    }
+
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEYS.adminSession)
+      if (!raw) return { verifiedAdmin: null, pendingMfa: null }
+      const parsed = JSON.parse(raw) as AdminUser & { mfaVerified?: boolean }
+      if (parsed.mfaVerified) {
+        return {
+          verifiedAdmin: { id: parsed.id, email: parsed.email },
+          pendingMfa: null,
+        }
+      }
+      return { verifiedAdmin: null, pendingMfa: null }
+    } catch {
+      return { verifiedAdmin: null, pendingMfa: null }
+    }
+  },
+
+  async getAdminSession(): Promise<AdminUser | null> {
+    const status = await this.getAdminSessionStatus()
+    return status.verifiedAdmin
+  },
+
+  async signInAdminStep1(email: string, password: string): Promise<AdminMfaChallengeState> {
     const cleanEmail = email.trim()
     if (!cleanEmail || !password) {
       throw new Error('Email dan kata sandi wajib diisi.')
@@ -390,18 +519,90 @@ export const repository = {
       if (!data.user) {
         throw new Error('Akun admin tidak ditemukan.')
       }
-      return {
+      const adminUser: AdminUser = {
         id: data.user.id,
         email: data.user.email ?? cleanEmail,
       }
+      return this.prepareAdminMfaChallenge(adminUser)
     }
 
     if (cleanEmail.toLowerCase() === 'admin@bpskuansing.go.id' && password === 'admin123') {
       const demoAdmin: AdminUser = { id: 'demo-admin', email: 'admin@bpskuansing.go.id' }
-      sessionStorage.setItem(STORAGE_KEYS.adminSession, JSON.stringify(demoAdmin))
-      return demoAdmin
+      return this.prepareAdminMfaChallenge(demoAdmin)
     }
     throw new Error('Kredensial demo tidak sesuai. Gunakan admin@bpskuansing.go.id / admin123.')
+  },
+
+  async verifyAdminTotp(factorId: string, code: string): Promise<AdminUser> {
+    const cleanCode = code.replace(/\D/g, '')
+    if (cleanCode.length !== 6) {
+      throw new Error('Masukkan tepat 6 digit kode dari aplikasi Google Authenticator.')
+    }
+
+    if (supabase) {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId,
+        code: cleanCode,
+      })
+      if (error) {
+        const lower = error.message.toLowerCase()
+        if (lower.includes('invalid') || lower.includes('totp') || lower.includes('expired')) {
+          throw new Error(
+            'Kode 6 digit salah atau sudah kedaluwarsa. Pastikan waktu HP otomatis & periksa Google Authenticator.'
+          )
+        }
+        throw new Error(error.message || 'Verifikasi Google Authenticator gagal.')
+      }
+      const { data: userData } = await supabase.auth.getUser()
+      if (!userData.user) {
+        throw new Error('Sesi Admin tidak ditemukan setelah verifikasi.')
+      }
+      return {
+        id: userData.user.id,
+        email: userData.user.email ?? 'admin@bpskuansing.go.id',
+      }
+    }
+
+    // Local Demo Mode fallback
+    const stored = readLocal<DemoMfaRecord | null>(STORAGE_KEYS.demoAdminMfa, null)
+    if (!stored) throw new Error('Authenticator demo belum diinisialisasi.')
+    const ok = await verifyTotpCodeLocal(stored.secret, cleanCode)
+    if (!ok) {
+      throw new Error('Kode 6 digit salah atau sudah kedaluwarsa. Periksa Google Authenticator Anda.')
+    }
+    const now = new Date().toISOString()
+    writeLocal<DemoMfaRecord>(STORAGE_KEYS.demoAdminMfa, {
+      ...stored,
+      enabled: true,
+      enrolled_at: stored.enrolled_at ?? now,
+      last_verified_at: now,
+    })
+    const demoAdmin: AdminUser = { id: 'demo-admin', email: 'admin@bpskuansing.go.id' }
+    sessionStorage.setItem(
+      STORAGE_KEYS.adminSession,
+      JSON.stringify({ ...demoAdmin, mfaVerified: true })
+    )
+    return demoAdmin
+  },
+
+  async resetOwnAdminTotp(): Promise<void> {
+    if (supabase) {
+      const { data: factorsData, error: listErr } = await supabase.auth.mfa.listFactors()
+      if (listErr) {
+        throw new Error(`Gagal memeriksa faktor Authenticator Admin: ${listErr.message}`)
+      }
+      const allTotp = (factorsData.all ?? []).filter((f) => f.factor_type === 'totp')
+      for (const factor of allTotp) {
+        const { error: unenrollErr } = await supabase.auth.mfa.unenroll({ factorId: factor.id })
+        if (unenrollErr) {
+          throw new Error(`Gagal mereset Authenticator Admin: ${unenrollErr.message}`)
+        }
+      }
+      await supabase.auth.signOut()
+      return
+    }
+    localStorage.removeItem(STORAGE_KEYS.demoAdminMfa)
+    sessionStorage.removeItem(STORAGE_KEYS.adminSession)
   },
 
   async signOutAdmin(): Promise<void> {
@@ -409,6 +610,205 @@ export const repository = {
       await supabase.auth.signOut()
     }
     sessionStorage.removeItem(STORAGE_KEYS.adminSession)
+  },
+
+  /* =========================================================================
+     GOOGLE AUTHENTICATOR PEGAWAI (Server-Side PostgreSQL RPC `pegawai_mfa`)
+     ========================================================================= */
+  async beginPegawaiTotp(pegawai: Pegawai, nipInput: string): Promise<PegawaiMfaBeginResult> {
+    if (supabase) {
+      const { data, error } = await supabase.rpc('begin_pegawai_totp', {
+        p_pegawai_id: pegawai.id,
+        p_nip: nipInput,
+      })
+
+      if (error) {
+        const msg = error.message || ''
+        if (
+          msg.includes('begin_pegawai_totp') ||
+          error.code === 'PGRST202' ||
+          msg.toLowerCase().includes('could not find the function')
+        ) {
+          throw new Error(
+            'Modul Google Authenticator Pegawai belum diaktifkan di database Supabase. Jalankan file supabase/mfa-totp.sql sekali di Supabase SQL Editor.'
+          )
+        }
+        throw new Error(msg || 'Gagal memulai verifikasi Google Authenticator.')
+      }
+
+      const payload = (data ?? {}) as {
+        enrolled?: boolean
+        secret?: string
+        nama?: string
+        nip?: string
+      }
+
+      const nama = payload.nama || pegawai.nama
+      const nip = payload.nip || pegawai.nip
+
+      if (payload.enrolled) {
+        return { enrolled: true, nama, nip }
+      }
+
+      const secret = payload.secret || ''
+      if (!secret) {
+        throw new Error('Server gagal menghasilkan kunci QR Google Authenticator.')
+      }
+      const otpauthUri = buildOtpAuthUri(nama, secret)
+      const qrCodeDataUrl = await generateQrDataUrl(otpauthUri)
+
+      return {
+        enrolled: false,
+        secret,
+        otpauthUri,
+        qrCodeDataUrl,
+        nama,
+        nip,
+      }
+    }
+
+    // Local Demo Mode fallback
+    const map = readLocal<Record<string, DemoMfaRecord>>(STORAGE_KEYS.demoPegawaiMfa, {})
+    const existing = map[pegawai.id]
+    if (existing?.enabled) {
+      return { enrolled: true, nama: pegawai.nama, nip: pegawai.nip }
+    }
+    const secret = existing?.secret || generateRandomBase32Secret()
+    map[pegawai.id] = { secret, enabled: false }
+    writeLocal(STORAGE_KEYS.demoPegawaiMfa, map)
+    const otpauthUri = buildOtpAuthUri(pegawai.nama, secret)
+    const qrCodeDataUrl = await generateQrDataUrl(otpauthUri)
+    return {
+      enrolled: false,
+      secret,
+      otpauthUri,
+      qrCodeDataUrl,
+      nama: pegawai.nama,
+      nip: pegawai.nip,
+    }
+  },
+
+  async verifyPegawaiTotp(
+    pegawaiId: string,
+    nipInput: string,
+    code: string
+  ): Promise<PegawaiMfaVerifyResult> {
+    const cleanCode = code.replace(/\D/g, '')
+    if (cleanCode.length !== 6) {
+      return {
+        valid: false,
+        error: 'Masukkan tepat 6 digit angka dari aplikasi Google Authenticator.',
+      }
+    }
+
+    if (supabase) {
+      const { data, error } = await supabase.rpc('verify_pegawai_totp', {
+        p_pegawai_id: pegawaiId,
+        p_nip: nipInput,
+        p_code: cleanCode,
+      })
+
+      if (error) {
+        return {
+          valid: false,
+          error: error.message || 'Gagal memverifikasi kode Google Authenticator.',
+        }
+      }
+
+      const payload = (data ?? {}) as {
+        valid?: boolean
+        newly_enrolled?: boolean
+        error?: string
+      }
+
+      return {
+        valid: Boolean(payload.valid),
+        newlyEnrolled: Boolean(payload.newly_enrolled),
+        error: payload.error,
+      }
+    }
+
+    // Local Demo Mode fallback
+    const map = readLocal<Record<string, DemoMfaRecord>>(STORAGE_KEYS.demoPegawaiMfa, {})
+    const rec = map[pegawaiId]
+    if (!rec) {
+      return { valid: false, error: 'Google Authenticator belum diinisialisasi.' }
+    }
+    const ok = await verifyTotpCodeLocal(rec.secret, cleanCode)
+    if (!ok) {
+      return {
+        valid: false,
+        error:
+          'Kode 6 digit salah atau sudah kedaluwarsa. Periksa aplikasi Google Authenticator Anda.',
+      }
+    }
+    const wasEnabled = rec.enabled
+    const now = new Date().toISOString()
+    map[pegawaiId] = {
+      ...rec,
+      enabled: true,
+      enrolled_at: rec.enrolled_at ?? now,
+      last_verified_at: now,
+    }
+    writeLocal(STORAGE_KEYS.demoPegawaiMfa, map)
+    return { valid: true, newlyEnrolled: !wasEnabled }
+  },
+
+  async listPegawaiMfaStatus(): Promise<Record<string, PegawaiMfaStatus>> {
+    if (supabase) {
+      const { data, error } = await supabase.rpc('list_pegawai_mfa_status')
+      if (error) {
+        // Gracefully return empty map if SQL migration not yet executed
+        return {}
+      }
+      const rows = (Array.isArray(data) ? data : []) as PegawaiMfaStatus[]
+      const byId: Record<string, PegawaiMfaStatus> = {}
+      for (const row of rows) {
+        if (row.pegawai_id) {
+          byId[row.pegawai_id] = {
+            pegawai_id: row.pegawai_id,
+            enabled: Boolean(row.enabled),
+            enrolled_at: row.enrolled_at ?? null,
+            last_verified_at: row.last_verified_at ?? null,
+          }
+        }
+      }
+      return byId
+    }
+
+    const map = readLocal<Record<string, DemoMfaRecord>>(STORAGE_KEYS.demoPegawaiMfa, {})
+    const byId: Record<string, PegawaiMfaStatus> = {}
+    for (const [pegawai_id, rec] of Object.entries(map)) {
+      byId[pegawai_id] = {
+        pegawai_id,
+        enabled: Boolean(rec.enabled),
+        enrolled_at: rec.enrolled_at ?? null,
+        last_verified_at: rec.last_verified_at ?? null,
+      }
+    }
+    return byId
+  },
+
+  async resetPegawaiTotp(pegawaiId: string): Promise<void> {
+    if (supabase) {
+      const { error } = await supabase.rpc('reset_pegawai_totp', {
+        p_pegawai_id: pegawaiId,
+      })
+      if (error) {
+        const msg = error.message || ''
+        if (msg.includes('reset_pegawai_totp') || error.code === 'PGRST202') {
+          throw new Error(
+            'Fungsi reset Google Authenticator belum tersedia. Jalankan file supabase/mfa-totp.sql di Supabase SQL Editor.'
+          )
+        }
+        throw new Error(msg || 'Gagal mereset Google Authenticator pegawai.')
+      }
+      return
+    }
+
+    const map = readLocal<Record<string, DemoMfaRecord>>(STORAGE_KEYS.demoPegawaiMfa, {})
+    delete map[pegawaiId]
+    writeLocal(STORAGE_KEYS.demoPegawaiMfa, map)
   },
 
   /* =========================================================================

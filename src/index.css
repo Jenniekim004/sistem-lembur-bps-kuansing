@@ -505,6 +505,28 @@ body {
   animation: tab-slide-from-left 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes otp-error-shake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-6px, 0, 0);
+  }
+  40% {
+    transform: translate3d(6px, 0, 0);
+  }
+  60% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  80% {
+    transform: translate3d(4px, 0, 0);
+  }
+}
+
+.animate-otp-shake {
+  animation: otp-error-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
 /* Soft floating lavender & pearl orbs behind Liquid Glass */
 .ambient-orb-1 {
   background: radial-gradient(circle, var(--orb-violet) 0%, transparent 70%);

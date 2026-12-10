@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   CheckCircle2,
   Crown,
@@ -6,9 +6,11 @@ import {
   FileText,
   Pencil,
   Printer,
+  RotateCcw,
   Save,
   Search,
   ShieldCheck,
+  Smartphone,
   Trash2,
   UserPlus,
   Users,
@@ -33,6 +35,7 @@ import type {
   AdminUser,
   KepalaBpsInfo,
   Pegawai,
+  PegawaiMfaStatus,
   PermintaanLembur,
   PermintaanStatus,
   StatusKepegawaian,
@@ -83,6 +86,10 @@ export function AdminSpklModule({
   const [rejectTarget, setRejectTarget] = useState<PermintaanLembur | null>(null)
   const [deletePermintaanTarget, setDeletePermintaanTarget] = useState<PermintaanLembur | null>(null)
   const [deletePegawaiTarget, setDeletePegawaiTarget] = useState<Pegawai | null>(null)
+  const [resetMfaTarget, setResetMfaTarget] = useState<Pegawai | null>(null)
+  const [confirmResetAdminMfa, setConfirmResetAdminMfa] = useState(false)
+  const [mfaStatusMap, setMfaStatusMap] = useState<Record<string, PegawaiMfaStatus>>({})
+  const [busyResetMfaId, setBusyResetMfaId] = useState<string | null>(null)
   const [printSpkl, setPrintSpkl] = useState<PermintaanLembur | null>(null)
   const [includeSpklLampiran, setIncludeSpklLampiran] = useState(false)
   const [downloadingWordId, setDownloadingWordId] = useState<string | null>(null)
@@ -100,6 +107,22 @@ export function AdminSpklModule({
   const [newJabatan, setNewJabatan] = useState('')
   const [newStatusKepegawaian, setNewStatusKepegawaian] = useState<StatusKepegawaian>('PNS')
   const [addingPegawai, setAddingPegawai] = useState(false)
+
+  const refreshMfaStatuses = useCallback(async () => {
+    if (!adminUser) return
+    try {
+      const map = await repository.listPegawaiMfaStatus()
+      setMfaStatusMap(map)
+    } catch {
+      // Ignore quietly if SQL migration not yet run
+    }
+  }, [adminUser])
+
+  useEffect(() => {
+    if (adminUser && subView === 'pegawai') {
+      void refreshMfaStatuses()
+    }
+  }, [adminUser, subView, refreshMfaStatuses])
 
   // Close edit modal on Escape
   useEffect(() => {
@@ -290,6 +313,48 @@ export function AdminSpklModule({
       )
     } finally {
       setBusyId(null)
+    }
+  }
+
+  const handleConfirmResetPegawaiMfa = async () => {
+    if (!resetMfaTarget) return
+    const target = resetMfaTarget
+    setResetMfaTarget(null)
+    setBusyResetMfaId(target.id)
+    try {
+      await repository.resetPegawaiTotp(target.id)
+      await refreshMfaStatuses()
+      onNotify(
+        'success',
+        'Google Authenticator Direset',
+        `${target.nama} dapat scan QR Code baru di Google Authenticator saat login berikutnya.`
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Mereset Google Authenticator',
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat mereset 2FA.'
+      )
+    } finally {
+      setBusyResetMfaId(null)
+    }
+  }
+
+  const handleConfirmResetOwnAdminMfa = async () => {
+    setConfirmResetAdminMfa(false)
+    try {
+      await repository.resetOwnAdminTotp()
+      onNotify(
+        'info',
+        'Google Authenticator Admin Direset',
+        'Silakan masuk kembali untuk scan QR Code baru di HP Anda.'
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Mereset Authenticator Admin',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      )
     }
   }
 
@@ -806,14 +871,25 @@ export function AdminSpklModule({
               </div>
 
               {activeKepalaPegawai && (
-                <button
-                  type="button"
-                  onClick={() => openEditModal(activeKepalaPegawai)}
-                  className="btn-prominent shrink-0"
-                >
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  <span>Edit Data Kepala BPS</span>
-                </button>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(activeKepalaPegawai)}
+                    className="btn-prominent"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    <span>Edit Data Kepala BPS</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetAdminMfa(true)}
+                    className="btn-secondary"
+                    title="Reset Google Authenticator akun Admin jika ganti HP"
+                  >
+                    <Smartphone className="h-4 w-4" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
+                    <span>Reset 2FA Admin</span>
+                  </button>
+                </div>
               )}
             </div>
           </section>
@@ -976,7 +1052,10 @@ export function AdminSpklModule({
                   </h3>
                   <span className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
                     PNS: {pegawaiList.filter((p) => p.status_kepegawaian === 'PNS').length} • PPPK:{' '}
-                    {pegawaiList.filter((p) => p.status_kepegawaian === 'PPPK').length}
+                    {pegawaiList.filter((p) => p.status_kepegawaian === 'PPPK').length} • 2FA Aktif:{' '}
+                    <strong style={{ color: 'var(--bps-green)' }}>
+                      {Object.values(mfaStatusMap).filter((m) => m.enabled).length}
+                    </strong>
                   </span>
                 </div>
                 <div className="relative">
@@ -1020,6 +1099,30 @@ export function AdminSpklModule({
                             Kepala BPS
                           </span>
                         )}
+                        {mfaStatusMap[p.id]?.enabled ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                            style={{
+                              backgroundColor: 'var(--bps-green-soft)',
+                              color: 'var(--bps-green)',
+                            }}
+                            title="Google Authenticator aktif untuk pegawai ini"
+                          >
+                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                            2FA Aktif
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium"
+                            style={{
+                              backgroundColor: 'var(--surface-secondary)',
+                              color: 'var(--ink-tertiary)',
+                            }}
+                            title="Akan otomatis diminta scan QR saat login pertama kali"
+                          >
+                            Belum 2FA
+                          </span>
+                        )}
                       </div>
                       <p className="font-mono-tabular mt-0.5 text-xs" style={{ color: 'var(--ink-secondary)' }}>
                         NIP. {p.nip} • Gol. {p.golongan}
@@ -1031,6 +1134,20 @@ export function AdminSpklModule({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
+                      {mfaStatusMap[p.id] && (
+                        <button
+                          type="button"
+                          disabled={busyResetMfaId === p.id}
+                          onClick={() => setResetMfaTarget(p)}
+                          title="Reset Google Authenticator pegawai (jika ganti / hilang HP)"
+                          className="btn-secondary !min-h-[36px] !px-2.5 !py-1.5 !text-xs"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" style={{ color: 'var(--bps-orange)' }} aria-hidden="true" />
+                          <span className="hidden sm:inline">
+                            {busyResetMfaId === p.id ? 'Mereset...' : 'Reset 2FA'}
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEditModal(p)}
@@ -1310,6 +1427,32 @@ export function AdminSpklModule({
         destructive
         onConfirm={handleConfirmDeletePermintaan}
         onCancel={() => setDeletePermintaanTarget(null)}
+      />
+
+      {/* Confirm Reset Pegawai Google Authenticator Dialog */}
+      <ConfirmDialog
+        open={resetMfaTarget !== null}
+        title="Reset Google Authenticator Pegawai?"
+        description={
+          resetMfaTarget
+            ? `Google Authenticator milik ${resetMfaTarget.nama} akan dihapus. Saat login berikutnya, pegawai ini akan diminta scan QR Code baru di HP mereka.`
+            : ''
+        }
+        confirmLabel="Ya, Reset 2FA"
+        destructive
+        onConfirm={() => void handleConfirmResetPegawaiMfa()}
+        onCancel={() => setResetMfaTarget(null)}
+      />
+
+      {/* Confirm Reset Own Admin Google Authenticator Dialog */}
+      <ConfirmDialog
+        open={confirmResetAdminMfa}
+        title="Reset Google Authenticator Admin?"
+        description="Google Authenticator untuk akun Admin saat ini akan dihapus dan Anda akan otomatis keluar. Saat login kembali, Anda akan diminta scan QR Code baru di HP baru Anda."
+        confirmLabel="Reset & Keluar"
+        destructive
+        onConfirm={() => void handleConfirmResetOwnAdminMfa()}
+        onCancel={() => setConfirmResetAdminMfa(false)}
       />
 
       {/* Confirm Delete Pegawai Dialog */}
