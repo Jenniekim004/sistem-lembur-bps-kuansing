@@ -116,13 +116,24 @@ export default function App() {
         setPendingAdminMfa(null)
         return
       }
-      // Enforce AAL2 (Google Authenticator verified) before entering AppShell;
+      const isSuperAdmin = session.user.app_metadata?.role === 'super_admin'
+      if (isSuperAdmin) {
+        setAdminUser({
+          id: session.user.id,
+          email: session.user.email ?? 'superadmin@bpskuansing.go.id',
+          isSuperAdmin: true,
+        })
+        setPendingAdminMfa(null)
+        return
+      }
+      // Enforce AAL2 (Google Authenticator verified) before entering AppShell for regular Admin;
       // do not re-enroll here so LoginPortal's active QR setup is never disrupted.
       void sb.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data: aalData }) => {
         if (aalData?.currentLevel === 'aal2') {
           setAdminUser({
             id: session.user.id,
             email: session.user.email ?? 'admin@bpskuansing.go.id',
+            isSuperAdmin: false,
           })
           setPendingAdminMfa(null)
         } else {
@@ -156,9 +167,11 @@ export default function App() {
     setActiveTab('admin')
     notify(
       'success',
-      newlyEnrolledMfa
-        ? 'Google Authenticator Admin Aktif'
-        : 'Berhasil Masuk sebagai Admin',
+      user.isSuperAdmin
+        ? 'Berhasil Masuk sebagai Super Admin'
+        : newlyEnrolledMfa
+          ? 'Google Authenticator Admin Aktif'
+          : 'Berhasil Masuk sebagai Admin',
       user.email
     )
   }

@@ -185,10 +185,15 @@ export function LoginPortal({
     setAdminError(null)
     setAdminStep1Loading(true)
     try {
-      const challenge = await repository.signInAdminStep1(adminEmail, adminPassword)
+      const result = await repository.signInAdminStep1(adminEmail, adminPassword)
+      if (result.status === 'authenticated_super_admin') {
+        setAdminMfa(null)
+        onAdminLogin(result.adminUser, false)
+        return
+      }
       setOtpCode('')
       setOtpError(null)
-      setAdminMfa(challenge)
+      setAdminMfa(result)
     } catch (err) {
       setAdminError(err instanceof Error ? err.message : 'Gagal masuk ke akun Admin.')
     } finally {

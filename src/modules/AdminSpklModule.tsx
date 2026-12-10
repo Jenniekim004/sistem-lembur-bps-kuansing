@@ -4,11 +4,14 @@ import {
   Crown,
   FileDown,
   FileText,
+  KeyRound,
   Pencil,
   Printer,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -32,6 +35,7 @@ import { KepegawaianBadge, PermintaanStatusBadge } from '../components/Common/St
 import { PrintModal } from '../components/Common/PrintModal'
 import { SpklPrint } from '../components/PrintTemplates/SpklPrint'
 import type {
+  AdminAccountMfaInfo,
   AdminUser,
   KepalaBpsInfo,
   Pegawai,
@@ -79,7 +83,7 @@ export function AdminSpklModule({
   onRefresh,
   onNotify,
 }: AdminSpklModuleProps) {
-  const [subView, setSubView] = useState<'spkl' | 'pegawai'>('spkl')
+  const [subView, setSubView] = useState<'spkl' | 'pegawai' | 'superadmin'>('spkl')
   const [statusFilter, setStatusFilter] = useState<'ALL' | PermintaanStatus>('ALL')
   const [drafts, setDrafts] = useState<Record<string, SpklDraftFields>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -90,6 +94,17 @@ export function AdminSpklModule({
   const [confirmResetAdminMfa, setConfirmResetAdminMfa] = useState(false)
   const [mfaStatusMap, setMfaStatusMap] = useState<Record<string, PegawaiMfaStatus>>({})
   const [busyResetMfaId, setBusyResetMfaId] = useState<string | null>(null)
+
+  // Super Admin MFA Recovery state
+  const [adminAccounts, setAdminAccounts] = useState<AdminAccountMfaInfo[]>([])
+  const [loadingAdminAccounts, setLoadingAdminAccounts] = useState(false)
+  const [adminAccountsError, setAdminAccountsError] = useState<string | null>(null)
+  const [resetAdminAccountTarget, setResetAdminAccountTarget] = useState<AdminAccountMfaInfo | null>(
+    null
+  )
+  const [confirmResetAllPegawaiMfa, setConfirmResetAllPegawaiMfa] = useState(false)
+  const [busySuperAdminAction, setBusySuperAdminAction] = useState(false)
+  const [superAdminSearch, setSuperAdminSearch] = useState('')
   const [printSpkl, setPrintSpkl] = useState<PermintaanLembur | null>(null)
   const [includeSpklLampiran, setIncludeSpklLampiran] = useState(false)
   const [downloadingWordId, setDownloadingWordId] = useState<string | null>(null)
@@ -118,11 +133,48 @@ export function AdminSpklModule({
     }
   }, [adminUser])
 
+  const refreshAdminAccounts = useCallback(async () => {
+    if (!adminUser?.isSuperAdmin) return
+    setLoadingAdminAccounts(true)
+    setAdminAccountsError(null)
+    try {
+      const list = await repository.listAdminAccountsMfa()
+      setAdminAccounts(list)
+    } catch (err) {
+      setAdminAccountsError(
+        err instanceof Error ? err.message : 'Gagal memuat daftar akun Admin.'
+      )
+    } finally {
+      setLoadingAdminAccounts(false)
+    }
+  }, [adminUser])
+
   useEffect(() => {
-    if (adminUser && subView === 'pegawai') {
+    if (!adminUser) return
+    if (subView === 'pegawai' || subView === 'superadmin') {
       void refreshMfaStatuses()
     }
-  }, [adminUser, subView, refreshMfaStatuses])
+    if (subView === 'superadmin' && adminUser.isSuperAdmin) {
+      void refreshAdminAccounts()
+    }
+  }, [adminUser, subView, refreshMfaStatuses, refreshAdminAccounts])
+
+  const filteredSuperAdminPegawai = useMemo(() => {
+    const q = superAdminSearch.trim().toLowerCase()
+    const base = [...pegawaiList].sort((a, b) => {
+      const aActive = mfaStatusMap[a.id]?.enabled ? 1 : 0
+      const bActive = mfaStatusMap[b.id]?.enabled ? 1 : 0
+      if (aActive !== bActive) return bActive - aActive
+      return a.nama.localeCompare(b.nama, 'id')
+    })
+    if (!q) return base
+    return base.filter(
+      (p) =>
+        p.nama.toLowerCase().includes(q) ||
+        p.nip.toLowerCase().includes(q) ||
+        p.jabatan.toLowerCase().includes(q)
+    )
+  }, [pegawaiList, mfaStatusMap, superAdminSearch])
 
   // Close edit modal on Escape
   useEffect(() => {
@@ -358,6 +410,52 @@ export function AdminSpklModule({
     }
   }
 
+  const handleConfirmResetTargetAdminMfa = async () => {
+    if (!resetAdminAccountTarget) return
+    const target = resetAdminAccountTarget
+    setResetAdminAccountTarget(null)
+    setBusySuperAdminAction(true)
+    try {
+      await repository.resetAdminAccountMfa(target.user_id)
+      await refreshAdminAccounts()
+      onNotify(
+        'success',
+        'Google Authenticator Admin Direset',
+        `Akun ${target.email} telah direset dan dapat scan QR Code baru di HP saat login berikutnya.`
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Mereset 2FA Admin',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      )
+    } finally {
+      setBusySuperAdminAction(false)
+    }
+  }
+
+  const handleConfirmResetAllPegawaiMfa = async () => {
+    setConfirmResetAllPegawaiMfa(false)
+    setBusySuperAdminAction(true)
+    try {
+      const cleared = await repository.resetAllPegawaiTotp()
+      await refreshMfaStatuses()
+      onNotify(
+        'success',
+        'Reset Massal 2FA Pegawai Selesai',
+        `${cleared} data Google Authenticator pegawai dihapus. Semua pegawai akan diminta scan QR baru saat login.`
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Mereset Massal 2FA',
+        err instanceof Error ? err.message : 'Terjadi kesalahan.'
+      )
+    } finally {
+      setBusySuperAdminAction(false)
+    }
+  }
+
   const handleConfirmDeletePegawai = async () => {
     if (!deletePegawaiTarget) return
     const target = deletePegawaiTarget
@@ -471,10 +569,21 @@ export function AdminSpklModule({
       <section className="surface-card rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-medium" style={{ color: 'var(--ink-secondary)' }}>
-              Masuk sebagai Admin:{' '}
-              <strong style={{ color: 'var(--ink-primary)' }}>{adminUser.email}</strong>
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-medium" style={{ color: 'var(--ink-secondary)' }}>
+                Masuk sebagai {adminUser.isSuperAdmin ? 'Super Admin' : 'Admin'}:{' '}
+                <strong style={{ color: 'var(--ink-primary)' }}>{adminUser.email}</strong>
+              </p>
+              {adminUser.isSuperAdmin && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                  style={{ backgroundColor: 'var(--bps-orange-soft)', color: 'var(--bps-orange)' }}
+                >
+                  <KeyRound className="h-3 w-3" aria-hidden="true" />
+                  Super Admin
+                </span>
+              )}
+            </div>
             <div className="mt-2 flex flex-wrap gap-2 text-xs">
               <span
                 className="rounded-full px-2.5 py-1 font-semibold"
@@ -542,6 +651,25 @@ export function AdminSpklModule({
               <Users className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Master Pegawai &amp; Kepala BPS</span>
             </button>
+            {adminUser.isSuperAdmin && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subView === 'superadmin'}
+                onClick={() => setSubView('superadmin')}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all"
+                style={{
+                  backgroundColor:
+                    subView === 'superadmin' ? 'var(--surface-solid)' : 'transparent',
+                  color: subView === 'superadmin' ? 'var(--bps-orange)' : 'var(--ink-secondary)',
+                  boxShadow:
+                    subView === 'superadmin' ? '0 1px 4px rgba(18, 42, 76, 0.10)' : 'none',
+                }}
+              >
+                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reset 2FA (Super Admin)</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -811,7 +939,7 @@ export function AdminSpklModule({
             </div>
           )}
         </>
-      ) : (
+      ) : subView === 'pegawai' ? (
         /* MASTER PEGAWAI & KEPALA BPS SUB-VIEW (KHUSUS ADMIN) */
         <div className="space-y-5">
           {/* KARTU KEPALA BPS AKTIF (PENANDATANGAN GLOBAL SEMUA SURAT & EXCEL) */}
@@ -880,15 +1008,17 @@ export function AdminSpklModule({
                     <Pencil className="h-4 w-4" aria-hidden="true" />
                     <span>Edit Data Kepala BPS</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmResetAdminMfa(true)}
-                    className="btn-secondary"
-                    title="Reset Google Authenticator akun Admin jika ganti HP"
-                  >
-                    <Smartphone className="h-4 w-4" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
-                    <span>Reset 2FA Admin</span>
-                  </button>
+                  {!adminUser.isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetAdminMfa(true)}
+                      className="btn-secondary"
+                      title="Reset Google Authenticator akun Admin jika ganti HP"
+                    >
+                      <Smartphone className="h-4 w-4" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
+                      <span>Reset 2FA Admin</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1179,6 +1309,296 @@ export function AdminSpklModule({
             </section>
           </div>
         </div>
+      ) : (
+        /* SUB-VIEW 3: PANEL SUPER ADMIN — PEMULIHAN & RESET GOOGLE AUTHENTICATOR */
+        <div className="space-y-5">
+          {/* Header Banner Super Admin */}
+          <section
+            className="surface-card rounded-2xl p-5"
+            style={{
+              background:
+                'linear-gradient(135deg, var(--surface-primary) 0%, var(--bps-orange-soft) 100%)',
+              borderColor: 'var(--bps-orange)',
+            }}
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <div
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+                  style={{ backgroundColor: 'var(--bps-orange-soft)', color: 'var(--bps-orange)' }}
+                >
+                  <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold" style={{ color: 'var(--ink-primary)' }}>
+                    Panel Super Admin — Pemulihan Google Authenticator
+                  </h2>
+                  <p className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
+                    Reset Google Authenticator milik <strong>Admin</strong> maupun{' '}
+                    <strong>seluruh Pegawai</strong> yang HP-nya hilang, diganti, atau aplikasinya
+                    terhapus agar bisa langsung scan QR Code baru.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={loadingAdminAccounts || busySuperAdminAction}
+                onClick={() => {
+                  void refreshAdminAccounts()
+                  void refreshMfaStatuses()
+                }}
+                className="btn-secondary shrink-0"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${loadingAdminAccounts ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>Muat Ulang Status</span>
+              </button>
+            </div>
+          </section>
+
+          {/* KARTU 1: RESET GOOGLE AUTHENTICATOR AKUN ADMIN */}
+          <section className="surface-card overflow-hidden rounded-2xl">
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 px-5 py-4"
+              style={{ borderBottom: '1px solid var(--separator)' }}
+            >
+              <div>
+                <h3 className="text-base font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                  Akun Admin ({adminAccounts.length})
+                </h3>
+                <p className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                  Reset 2FA Admin (termasuk akun Bu Fitri) akan langsung memunculkan QR Code baru
+                  saat Admin masuk kembali.
+                </p>
+              </div>
+            </div>
+
+            {adminAccountsError ? (
+              <div className="p-5">
+                <div
+                  className="rounded-xl p-4 text-xs leading-relaxed"
+                  style={{
+                    backgroundColor: 'var(--bps-red-soft)',
+                    color: 'var(--bps-red)',
+                  }}
+                >
+                  {adminAccountsError}
+                </div>
+              </div>
+            ) : loadingAdminAccounts && adminAccounts.length === 0 ? (
+              <div className="p-6 text-center text-sm" style={{ color: 'var(--ink-secondary)' }}>
+                Memuat daftar akun Admin...
+              </div>
+            ) : (
+              <div className="divide-y" style={{ borderColor: 'var(--separator)' }}>
+                {adminAccounts.map((acc) => (
+                  <div
+                    key={acc.user_id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                          {acc.email}
+                        </span>
+                        {acc.is_super_admin ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold"
+                            style={{
+                              backgroundColor: 'var(--bps-orange-soft)',
+                              color: 'var(--bps-orange)',
+                            }}
+                          >
+                            <KeyRound className="h-3 w-3" aria-hidden="true" />
+                            Super Admin (Bebas Kunci 2FA)
+                          </span>
+                        ) : acc.totp_enabled ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                            style={{
+                              backgroundColor: 'var(--bps-green-soft)',
+                              color: 'var(--bps-green)',
+                            }}
+                          >
+                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                            2FA Aktif
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium"
+                            style={{
+                              backgroundColor: 'var(--surface-secondary)',
+                              color: 'var(--ink-tertiary)',
+                            }}
+                          >
+                            Belum 2FA (Siap Scan QR Baru)
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs" style={{ color: 'var(--ink-tertiary)' }}>
+                        Login terakhir:{' '}
+                        {acc.last_sign_in_at
+                          ? new Date(acc.last_sign_in_at).toLocaleString('id-ID')
+                          : 'Belum pernah login'}
+                      </p>
+                    </div>
+
+                    {!acc.is_super_admin && (
+                      <button
+                        type="button"
+                        disabled={busySuperAdminAction || acc.totp_count === 0}
+                        onClick={() => setResetAdminAccountTarget(acc)}
+                        className="btn-secondary !min-h-[38px] !px-3.5 !py-1.5 !text-xs"
+                      >
+                        <RotateCcw
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--bps-orange)' }}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {acc.totp_count > 0 ? 'Reset 2FA Admin Ini' : 'Sudah Direset'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* KARTU 2: RESET GOOGLE AUTHENTICATOR SELURUH PEGAWAI */}
+          <section className="surface-card overflow-hidden rounded-2xl">
+            <div
+              className="space-y-3 px-5 py-4"
+              style={{ borderBottom: '1px solid var(--separator)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                    Google Authenticator Pegawai ({Object.values(mfaStatusMap).filter((m) => m.enabled).length}{' '}
+                    / {pegawaiList.length} Aktif)
+                  </h3>
+                  <p className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                    Reset satu per satu atau reset massal seluruh pegawai sekaligus.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    busySuperAdminAction || Object.keys(mfaStatusMap).length === 0
+                  }
+                  onClick={() => setConfirmResetAllPegawaiMfa(true)}
+                  className="btn-icon-danger inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold"
+                  style={{
+                    backgroundColor: 'var(--bps-red-soft)',
+                    color: 'var(--bps-red)',
+                    border: '1px solid var(--bps-red)',
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset 2FA Semua Pegawai</span>
+                </button>
+              </div>
+
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                  style={{ color: 'var(--ink-tertiary)' }}
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={superAdminSearch}
+                  onChange={(e) => setSuperAdminSearch(e.target.value)}
+                  placeholder="Cari nama pegawai atau NIP untuk mereset 2FA..."
+                  aria-label="Cari pegawai untuk reset 2FA"
+                  className="input-hig pl-10"
+                />
+              </div>
+            </div>
+
+            <div
+              className="max-h-[460px] divide-y overflow-y-auto glass-scroll"
+              style={{ borderColor: 'var(--separator)' }}
+            >
+              {filteredSuperAdminPegawai.map((p) => {
+                const status = mfaStatusMap[p.id]
+                return (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-[var(--surface-hover)]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                          {p.nama}
+                        </span>
+                        {status?.enabled ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                            style={{
+                              backgroundColor: 'var(--bps-green-soft)',
+                              color: 'var(--bps-green)',
+                            }}
+                          >
+                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                            2FA Aktif
+                          </span>
+                        ) : status ? (
+                          <span
+                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                            style={{
+                              backgroundColor: 'var(--bps-orange-soft)',
+                              color: 'var(--bps-orange)',
+                            }}
+                          >
+                            Menunggu Scan QR
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium"
+                            style={{
+                              backgroundColor: 'var(--surface-secondary)',
+                              color: 'var(--ink-tertiary)',
+                            }}
+                          >
+                            Belum 2FA
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono-tabular mt-0.5 text-xs" style={{ color: 'var(--ink-tertiary)' }}>
+                        NIP. {p.nip} • {p.jabatan}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!status || busyResetMfaId === p.id}
+                      onClick={() => setResetMfaTarget(p)}
+                      className="btn-secondary !min-h-[36px] !px-3 !py-1.5 !text-xs"
+                    >
+                      <RotateCcw
+                        className="h-3.5 w-3.5"
+                        style={{ color: status ? 'var(--bps-orange)' : 'var(--ink-tertiary)' }}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {busyResetMfaId === p.id
+                          ? 'Mereset...'
+                          : status
+                            ? 'Reset 2FA'
+                            : 'Belum Aktif'}
+                      </span>
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        </div>
       )}
 
       {/* MODAL EDIT PEGAWAI / KEPALA BPS (LIQUID GLASS — KHUSUS ADMIN) */}
@@ -1453,6 +1873,32 @@ export function AdminSpklModule({
         destructive
         onConfirm={() => void handleConfirmResetOwnAdminMfa()}
         onCancel={() => setConfirmResetAdminMfa(false)}
+      />
+
+      {/* Confirm Reset Target Admin Account MFA (Super Admin Only) */}
+      <ConfirmDialog
+        open={resetAdminAccountTarget !== null}
+        title="Reset Google Authenticator Akun Admin?"
+        description={
+          resetAdminAccountTarget
+            ? `Google Authenticator untuk akun Admin ${resetAdminAccountTarget.email} akan dihapus dan sesi lamanya akan diakhiri. Saat Admin login kembali, QR Code baru otomatis muncul.`
+            : ''
+        }
+        confirmLabel="Ya, Reset 2FA Admin"
+        destructive
+        onConfirm={() => void handleConfirmResetTargetAdminMfa()}
+        onCancel={() => setResetAdminAccountTarget(null)}
+      />
+
+      {/* Confirm Mass Reset All Pegawai MFA (Super Admin Only) */}
+      <ConfirmDialog
+        open={confirmResetAllPegawaiMfa}
+        title="Reset Google Authenticator SEMUA Pegawai?"
+        description="Seluruh data 2FA pegawai akan dihapus. Semua pegawai harus memindai QR Code baru di Google Authenticator saat login berikutnya."
+        confirmLabel="Reset Semua 2FA Pegawai"
+        destructive
+        onConfirm={() => void handleConfirmResetAllPegawaiMfa()}
+        onCancel={() => setConfirmResetAllPegawaiMfa(false)}
       />
 
       {/* Confirm Delete Pegawai Dialog */}

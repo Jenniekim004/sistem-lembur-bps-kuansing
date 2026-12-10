@@ -354,8 +354,11 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF auth.uid() IS NULL OR coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' THEN
-    RAISE EXCEPTION 'Akses ditolak: hanya Admin terverifikasi Google Authenticator (AAL2) yang dapat melihat status 2FA.';
+  IF auth.uid() IS NULL OR (
+    coalesce(auth.jwt() ->> 'aal', '') <> 'aal2'
+    AND coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') <> 'super_admin'
+  ) THEN
+    RAISE EXCEPTION 'Akses ditolak: hanya Admin terverifikasi Google Authenticator (AAL2) atau Super Admin yang dapat melihat status 2FA.';
   END IF;
 
   RETURN QUERY
@@ -377,8 +380,11 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF auth.uid() IS NULL OR coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' THEN
-    RAISE EXCEPTION 'Akses ditolak: hanya Admin terverifikasi Google Authenticator (AAL2) yang dapat mereset Authenticator pegawai.';
+  IF auth.uid() IS NULL OR (
+    coalesce(auth.jwt() ->> 'aal', '') <> 'aal2'
+    AND coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') <> 'super_admin'
+  ) THEN
+    RAISE EXCEPTION 'Akses ditolak: hanya Admin terverifikasi Google Authenticator (AAL2) atau Super Admin yang dapat mereset Authenticator pegawai.';
   END IF;
 
   DELETE FROM public.pegawai_mfa

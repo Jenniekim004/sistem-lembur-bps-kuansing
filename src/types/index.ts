@@ -127,6 +127,16 @@ export interface OvertimeCalculation {
 export interface AdminUser {
   id: string
   email: string
+  isSuperAdmin?: boolean
+}
+
+export interface AdminAccountMfaInfo {
+  user_id: string
+  email: string
+  is_super_admin: boolean
+  totp_enabled: boolean
+  totp_count: number
+  last_sign_in_at: string | null
 }
 
 export interface PegawaiMfaBeginResult {
@@ -165,6 +175,13 @@ export type AdminMfaChallengeState =
       adminUser: AdminUser
       factorId: string
     }
+
+export type AdminStep1Result =
+  | {
+      status: 'authenticated_super_admin'
+      adminUser: AdminUser
+    }
+  | AdminMfaChallengeState
 
 export interface AdminSessionStatus {
   verifiedAdmin: AdminUser | null

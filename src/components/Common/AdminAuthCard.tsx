@@ -33,10 +33,15 @@ export function AdminAuthCard({
     setError(null)
     setLoading(true)
     try {
-      const challenge = await repository.signInAdminStep1(email, password)
+      const result = await repository.signInAdminStep1(email, password)
+      if (result.status === 'authenticated_super_admin') {
+        setMfaChallenge(null)
+        onAuthenticated(result.adminUser)
+        return
+      }
       setOtpCode('')
       setOtpError(null)
-      setMfaChallenge(challenge)
+      setMfaChallenge(result)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal masuk ke akun Admin.')
     } finally {

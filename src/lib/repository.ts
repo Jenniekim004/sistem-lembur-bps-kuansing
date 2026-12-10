@@ -14,8 +14,10 @@ import {
   verifyTotpCodeLocal,
 } from './totp'
 import type {
+  AdminAccountMfaInfo,
   AdminMfaChallengeState,
   AdminSessionStatus,
+  AdminStep1Result,
   AdminUser,
   LaporanLembur,
   Pegawai,
@@ -459,15 +461,21 @@ export const repository = {
       if (error || !data.session?.user) {
         return { verifiedAdmin: null, pendingMfa: null }
       }
+      const isSuperAdmin = data.session.user.app_metadata?.role === 'super_admin'
       const adminUser: AdminUser = {
         id: data.session.user.id,
         email: data.session.user.email ?? 'admin@bpskuansing.go.id',
+        isSuperAdmin,
+      }
+      // Super Admin uses break-glass password access so recovery is never locked out by lost phone
+      if (isSuperAdmin) {
+        return { verifiedAdmin: adminUser, pendingMfa: null }
       }
       const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
       if (aalData?.currentLevel === 'aal2') {
         return { verifiedAdmin: adminUser, pendingMfa: null }
       }
-      // Session exists at AAL1 (password passed, Google Authenticator still required)
+      // Regular Admin at AAL1 (password passed, Google Authenticator still required)
       try {
         const pendingMfa = await this.prepareAdminMfaChallenge(adminUser)
         return { verifiedAdmin: null, pendingMfa }
@@ -480,9 +488,13 @@ export const repository = {
       const raw = sessionStorage.getItem(STORAGE_KEYS.adminSession)
       if (!raw) return { verifiedAdmin: null, pendingMfa: null }
       const parsed = JSON.parse(raw) as AdminUser & { mfaVerified?: boolean }
-      if (parsed.mfaVerified) {
+      if (parsed.mfaVerified || parsed.isSuperAdmin) {
         return {
-          verifiedAdmin: { id: parsed.id, email: parsed.email },
+          verifiedAdmin: {
+            id: parsed.id,
+            email: parsed.email,
+            isSuperAdmin: Boolean(parsed.isSuperAdmin),
+          },
           pendingMfa: null,
         }
       }
@@ -497,7 +509,7 @@ export const repository = {
     return status.verifiedAdmin
   },
 
-  async signInAdminStep1(email: string, password: string): Promise<AdminMfaChallengeState> {
+  async signInAdminStep1(email: string, password: string): Promise<AdminStep1Result> {
     const cleanEmail = email.trim()
     if (!cleanEmail || !password) {
       throw new Error('Email dan kata sandi wajib diisi.')
@@ -511,26 +523,49 @@ export const repository = {
       if (error) {
         if (error.message.toLowerCase().includes('invalid login credentials')) {
           throw new Error(
-            'Email atau kata sandi salah. Pastikan akun Admin sudah dibuat di Supabase Authentication → Users.'
+            'Email atau kata sandi salah. Pastikan akun Admin / Super Admin sudah dibuat di Supabase Authentication → Users.'
           )
         }
-        throw new Error(error.message || 'Gagal masuk. Periksa email dan kata sandi Admin.')
+        throw new Error(error.message || 'Gagal masuk. Periksa email dan kata sandi.')
       }
       if (!data.user) {
         throw new Error('Akun admin tidak ditemukan.')
       }
+      const isSuperAdmin = data.user.app_metadata?.role === 'super_admin'
       const adminUser: AdminUser = {
         id: data.user.id,
         email: data.user.email ?? cleanEmail,
+        isSuperAdmin,
+      }
+      if (isSuperAdmin) {
+        return { status: 'authenticated_super_admin', adminUser }
       }
       return this.prepareAdminMfaChallenge(adminUser)
+    }
+
+    if (
+      cleanEmail.toLowerCase() === 'superadmin@bpskuansing.go.id' &&
+      password === 'superadmin123'
+    ) {
+      const demoSuper: AdminUser = {
+        id: 'demo-super-admin',
+        email: 'superadmin@bpskuansing.go.id',
+        isSuperAdmin: true,
+      }
+      sessionStorage.setItem(
+        STORAGE_KEYS.adminSession,
+        JSON.stringify({ ...demoSuper, mfaVerified: true })
+      )
+      return { status: 'authenticated_super_admin', adminUser: demoSuper }
     }
 
     if (cleanEmail.toLowerCase() === 'admin@bpskuansing.go.id' && password === 'admin123') {
       const demoAdmin: AdminUser = { id: 'demo-admin', email: 'admin@bpskuansing.go.id' }
       return this.prepareAdminMfaChallenge(demoAdmin)
     }
-    throw new Error('Kredensial demo tidak sesuai. Gunakan admin@bpskuansing.go.id / admin123.')
+    throw new Error(
+      'Kredensial demo tidak sesuai. Gunakan admin@bpskuansing.go.id / admin123 atau superadmin@bpskuansing.go.id / superadmin123.'
+    )
   },
 
   async verifyAdminTotp(factorId: string, code: string): Promise<AdminUser> {
@@ -809,6 +844,93 @@ export const repository = {
     const map = readLocal<Record<string, DemoMfaRecord>>(STORAGE_KEYS.demoPegawaiMfa, {})
     delete map[pegawaiId]
     writeLocal(STORAGE_KEYS.demoPegawaiMfa, map)
+  },
+
+  /* =========================================================================
+     SUPER ADMIN RECOVERY RPCs (RESET 2FA ADMIN & RESET MASSAL 2FA PEGAWAI)
+     ========================================================================= */
+  async listAdminAccountsMfa(): Promise<AdminAccountMfaInfo[]> {
+    if (supabase) {
+      const { data, error } = await supabase.rpc('superadmin_list_admins')
+      if (error) {
+        const msg = error.message || ''
+        if (msg.includes('superadmin_list_admins') || error.code === 'PGRST202') {
+          throw new Error(
+            'Fungsi Super Admin belum diaktifkan di database Supabase. Jalankan file supabase/super-admin.sql di Supabase SQL Editor.'
+          )
+        }
+        throw new Error(msg || 'Gagal memuat daftar akun Admin.')
+      }
+      const rows = (Array.isArray(data) ? data : []) as AdminAccountMfaInfo[]
+      return rows.map((r) => ({
+        user_id: String(r.user_id),
+        email: String(r.email ?? ''),
+        is_super_admin: Boolean(r.is_super_admin),
+        totp_enabled: Boolean(r.totp_enabled),
+        totp_count: Number(r.totp_count ?? 0),
+        last_sign_in_at: r.last_sign_in_at ?? null,
+      }))
+    }
+
+    const demoAdminMfa = readLocal<DemoMfaRecord | null>(STORAGE_KEYS.demoAdminMfa, null)
+    return [
+      {
+        user_id: 'demo-super-admin',
+        email: 'superadmin@bpskuansing.go.id',
+        is_super_admin: true,
+        totp_enabled: false,
+        totp_count: 0,
+        last_sign_in_at: new Date().toISOString(),
+      },
+      {
+        user_id: 'demo-admin',
+        email: 'admin@bpskuansing.go.id',
+        is_super_admin: false,
+        totp_enabled: Boolean(demoAdminMfa?.enabled),
+        totp_count: demoAdminMfa ? 1 : 0,
+        last_sign_in_at: demoAdminMfa?.last_verified_at ?? null,
+      },
+    ]
+  },
+
+  async resetAdminAccountMfa(userId: string): Promise<void> {
+    if (supabase) {
+      const { error } = await supabase.rpc('superadmin_reset_admin_mfa', {
+        p_user_id: userId,
+      })
+      if (error) {
+        const msg = error.message || ''
+        if (msg.includes('superadmin_reset_admin_mfa') || error.code === 'PGRST202') {
+          throw new Error(
+            'Fungsi reset 2FA Admin belum tersedia. Jalankan file supabase/super-admin.sql di Supabase SQL Editor.'
+          )
+        }
+        throw new Error(msg || 'Gagal mereset Google Authenticator Admin.')
+      }
+      return
+    }
+    localStorage.removeItem(STORAGE_KEYS.demoAdminMfa)
+  },
+
+  async resetAllPegawaiTotp(): Promise<number> {
+    if (supabase) {
+      const { data, error } = await supabase.rpc('superadmin_reset_all_pegawai_totp')
+      if (error) {
+        const msg = error.message || ''
+        if (msg.includes('superadmin_reset_all_pegawai_totp') || error.code === 'PGRST202') {
+          throw new Error(
+            'Fungsi reset massal 2FA belum tersedia. Jalankan file supabase/super-admin.sql di Supabase SQL Editor.'
+          )
+        }
+        throw new Error(msg || 'Gagal mereset massal Google Authenticator pegawai.')
+      }
+      return Number(data ?? 0)
+    }
+
+    const map = readLocal<Record<string, DemoMfaRecord>>(STORAGE_KEYS.demoPegawaiMfa, {})
+    const count = Object.keys(map).length
+    localStorage.removeItem(STORAGE_KEYS.demoPegawaiMfa)
+    return count
   },
 
   /* =========================================================================

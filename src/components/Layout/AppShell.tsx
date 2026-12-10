@@ -99,7 +99,7 @@ export function AppShell({
   const visibleMobileNavs = isAdmin ? NAV_ITEMS : pegawaiNavs
 
   const activeUserLabel = adminUser
-    ? `Admin • ${adminUser.email}`
+    ? `${adminUser.isSuperAdmin ? 'Super Admin' : 'Admin'} • ${adminUser.email}`
     : loggedInPegawai
       ? loggedInPegawai.nama
       : 'Tamu'
@@ -319,7 +319,12 @@ export function AppShell({
                 title={activeUserLabel}
               >
                 {adminUser ? (
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--bps-blue)' }} />
+                  <ShieldCheck
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{
+                      color: adminUser.isSuperAdmin ? 'var(--bps-orange)' : 'var(--bps-blue)',
+                    }}
+                  />
                 ) : (
                   <UserCheck className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--bps-green)' }} />
                 )}
