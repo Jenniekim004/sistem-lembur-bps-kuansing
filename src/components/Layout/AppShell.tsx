@@ -92,9 +92,11 @@ export function AppShell({
 }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
 
+  const isAdmin = Boolean(adminUser)
   const currentNav = NAV_ITEMS.find((item) => item.id === activeTab) ?? NAV_ITEMS[0]
   const pegawaiNavs = NAV_ITEMS.filter((i) => i.group === 'pegawai')
   const adminNavs = NAV_ITEMS.filter((i) => i.group === 'admin')
+  const visibleMobileNavs = isAdmin ? NAV_ITEMS : pegawaiNavs
 
   const activeUserLabel = adminUser
     ? `Admin • ${adminUser.email}`
@@ -166,7 +168,7 @@ export function AppShell({
                         type="button"
                         onClick={() => onSelectTab(item.id)}
                         aria-current={isActive ? 'page' : undefined}
-                        className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-medium transition-colors"
+                        className="nav-item-btn flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-medium"
                         style={{
                           backgroundColor: isActive ? 'var(--surface-selected)' : 'transparent',
                           color: isActive ? 'var(--bps-blue)' : 'var(--ink-primary)',
@@ -185,52 +187,54 @@ export function AppShell({
               </ul>
             </div>
 
-            <div>
-              <p
-                className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider"
-                style={{ color: 'var(--ink-tertiary)' }}
-              >
-                Administrasi &amp; TU
-              </p>
-              <ul className="space-y-1">
-                {adminNavs.map((item) => {
-                  const Icon = item.icon
-                  const isActive = item.id === activeTab
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => onSelectTab(item.id)}
-                        aria-current={isActive ? 'page' : undefined}
-                        className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm font-medium transition-colors"
-                        style={{
-                          backgroundColor: isActive ? 'var(--surface-selected)' : 'transparent',
-                          color: isActive ? 'var(--bps-blue)' : 'var(--ink-primary)',
-                        }}
-                      >
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <Icon
-                            className="h-[18px] w-[18px] shrink-0"
-                            strokeWidth={isActive ? 2.25 : 1.85}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">{item.label}</span>
-                        </span>
-                        {item.id === 'admin' && pendingCount > 0 && (
-                          <span
-                            className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white"
-                            style={{ backgroundColor: 'var(--bps-red)' }}
-                            aria-label={`${pendingCount} permintaan menunggu persetujuan`}
-                          >
-                            {pendingCount}
+            {isAdmin && (
+              <div>
+                <p
+                  className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--ink-tertiary)' }}
+                >
+                  Administrasi &amp; TU
+                </p>
+                <ul className="space-y-1">
+                  {adminNavs.map((item) => {
+                    const Icon = item.icon
+                    const isActive = item.id === activeTab
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => onSelectTab(item.id)}
+                          aria-current={isActive ? 'page' : undefined}
+                          className="nav-item-btn flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm font-medium"
+                          style={{
+                            backgroundColor: isActive ? 'var(--surface-selected)' : 'transparent',
+                            color: isActive ? 'var(--bps-blue)' : 'var(--ink-primary)',
+                          }}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <Icon
+                              className="h-[18px] w-[18px] shrink-0"
+                              strokeWidth={isActive ? 2.25 : 1.85}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{item.label}</span>
                           </span>
-                        )}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
+                          {item.id === 'admin' && pendingCount > 0 && (
+                            <span
+                              className="inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white"
+                              style={{ backgroundColor: 'var(--bps-red)' }}
+                              aria-label={`${pendingCount} permintaan menunggu persetujuan`}
+                            >
+                              {pendingCount}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
           </nav>
         </div>
       </aside>
@@ -372,8 +376,12 @@ export function AppShell({
         aria-label="Navigasi bawah"
         className="no-print fixed bottom-0 left-0 right-0 z-30 px-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] lg:hidden"
       >
-        <div className="liquid-glass mx-auto grid max-w-lg grid-cols-5 gap-0.5 rounded-3xl p-1">
-          {NAV_ITEMS.map((item) => {
+        <div
+          className={`liquid-glass mx-auto grid max-w-lg gap-0.5 rounded-3xl p-1 ${
+            isAdmin ? 'grid-cols-5' : 'grid-cols-3'
+          }`}
+        >
+          {visibleMobileNavs.map((item) => {
             const Icon = item.icon
             const isActive = item.id === activeTab
             return (
@@ -382,7 +390,7 @@ export function AppShell({
                 type="button"
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className="relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 transition-colors"
+                className="nav-tab-btn relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5"
                 style={{
                   backgroundColor: isActive ? 'var(--surface-selected)' : 'transparent',
                   color: isActive ? 'var(--bps-blue)' : 'var(--ink-secondary)',

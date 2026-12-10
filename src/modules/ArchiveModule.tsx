@@ -7,6 +7,7 @@ import {
   Layers,
   Printer,
   Search,
+  Trash2,
   X,
 } from 'lucide-react'
 import { downloadLaporanLemburExcel } from '../lib/excelExport'
@@ -14,6 +15,8 @@ import {
   formatHariTanggalIndonesia,
   formatHoursLabel,
 } from '../lib/overtime'
+import { repository } from '../lib/repository'
+import { ConfirmDialog } from '../components/Common/ConfirmDialog'
 import { KepegawaianBadge, LaporanStatusBadge } from '../components/Common/StatusBadge'
 import { PrintModal } from '../components/Common/PrintModal'
 import { LaporanLemburPrint } from '../components/PrintTemplates/LaporanLemburPrint'
@@ -23,10 +26,19 @@ interface ArchiveModuleProps {
   laporanList: LaporanLembur[]
   kepalaBps: KepalaBpsInfo
   loading: boolean
+  isAdmin?: boolean
+  onRefresh?: () => Promise<void>
   onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void
 }
 
-export function ArchiveModule({ laporanList, kepalaBps, loading, onNotify }: ArchiveModuleProps) {
+export function ArchiveModule({
+  laporanList,
+  kepalaBps,
+  loading,
+  isAdmin = false,
+  onRefresh,
+  onNotify,
+}: ArchiveModuleProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [filterDate, setFilterDate] = useState('')
   const [filterKategori, setFilterKategori] = useState<'ALL' | StatusKepegawaian>('ALL')
@@ -34,6 +46,8 @@ export function ArchiveModule({ laporanList, kepalaBps, loading, onNotify }: Arc
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [exportingKey, setExportingKey] = useState<string | null>(null)
   const [printBatch, setPrintBatch] = useState<LaporanLembur[] | null>(null)
+  const [deleteTargets, setDeleteTargets] = useState<LaporanLembur[] | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const filteredReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -96,8 +110,41 @@ export function ArchiveModule({ laporanList, kepalaBps, loading, onNotify }: Arc
     }
   }
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTargets || deleteTargets.length === 0) return
+    const itemsToDelete = deleteTargets
+    setDeleteTargets(null)
+    setDeleting(true)
+    try {
+      let totalPhotos = 0
+      for (const item of itemsToDelete) {
+        totalPhotos += await repository.deleteLaporanLembur(item.id, item.foto_urls)
+      }
+      const deletedSet = new Set(itemsToDelete.map((i) => i.id))
+      setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)))
+      await onRefresh?.()
+      onNotify(
+        'success',
+        itemsToDelete.length === 1
+          ? 'Laporan Lembur Dihapus'
+          : `${itemsToDelete.length} Laporan Lembur Dihapus`,
+        totalPhotos > 0
+          ? `${totalPhotos} foto dokumentasi ikut dibersihkan dari Supabase Storage.`
+          : 'Data berhasil dihapus dari database.'
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Menghapus Laporan',
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat menghapus laporan.'
+      )
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="stagger-children space-y-5">
       {/* Filter & Excel Settings Card */}
       <section className="surface-card rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -230,6 +277,18 @@ export function ArchiveModule({ laporanList, kepalaBps, loading, onNotify }: Arc
             >
               Batal Pilih
             </button>
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTargets(selectedItems)}
+                className="btn-secondary"
+                style={{ color: 'var(--bps-red)' }}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>{deleting ? 'Menghapus...' : `Hapus (${selectedItems.length})`}</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={!selectedSingleEmployee || exportingKey === 'batch'}
@@ -400,6 +459,23 @@ export function ArchiveModule({ laporanList, kepalaBps, loading, onNotify }: Arc
                               <Printer className="h-4 w-4" aria-hidden="true" />
                               <span>PDF</span>
                             </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                disabled={deleting}
+                                onClick={() => setDeleteTargets([item])}
+                                aria-label={`Hapus laporan ${item.nama_pegawai} tanggal ${item.tanggal}`}
+                                title="Hapus laporan beserta foto di Storage"
+                                className="btn-icon-danger flex h-10 w-10 items-center justify-center rounded-xl"
+                                style={{
+                                  backgroundColor: 'var(--surface-solid)',
+                                  color: 'var(--bps-red)',
+                                  border: '1px solid var(--separator-strong)',
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -501,6 +577,22 @@ export function ArchiveModule({ laporanList, kepalaBps, loading, onNotify }: Arc
                         <Printer className="h-4 w-4" aria-hidden="true" />
                         <span>PDF</span>
                       </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => setDeleteTargets([item])}
+                          aria-label={`Hapus laporan ${item.nama_pegawai}`}
+                          className="btn-icon-danger flex h-10 w-10 items-center justify-center rounded-xl"
+                          style={{
+                            backgroundColor: 'var(--surface-solid)',
+                            color: 'var(--bps-red)',
+                            border: '1px solid var(--separator-strong)',
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -509,6 +601,26 @@ export function ArchiveModule({ laporanList, kepalaBps, loading, onNotify }: Arc
           </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={deleteTargets !== null && deleteTargets.length > 0}
+        title={
+          deleteTargets && deleteTargets.length > 1
+            ? `Hapus ${deleteTargets.length} Laporan Lembur?`
+            : 'Hapus Laporan Lembur?'
+        }
+        description={
+          deleteTargets && deleteTargets.length === 1
+            ? `Laporan lembur ${deleteTargets[0].nama_pegawai} (${formatHariTanggalIndonesia(deleteTargets[0].tanggal)}) beserta ${deleteTargets[0].foto_urls.length} foto dokumentasinya di Supabase Storage akan dihapus permanen agar database & penyimpanan tetap lega.`
+            : deleteTargets
+              ? `${deleteTargets.length} laporan lembur terpilih beserta seluruh foto dokumentasinya di Supabase Storage akan dihapus permanen.`
+              : ''
+        }
+        confirmLabel="Hapus Permanen"
+        destructive
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTargets(null)}
+      />
 
       <PrintModal
         open={printBatch !== null && printBatch.length > 0}

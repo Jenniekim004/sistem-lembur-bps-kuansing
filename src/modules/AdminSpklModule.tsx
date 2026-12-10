@@ -9,6 +9,7 @@ import {
   Save,
   Search,
   ShieldCheck,
+  Trash2,
   UserPlus,
   Users,
   X,
@@ -80,6 +81,8 @@ export function AdminSpklModule({
   const [drafts, setDrafts] = useState<Record<string, SpklDraftFields>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
   const [rejectTarget, setRejectTarget] = useState<PermintaanLembur | null>(null)
+  const [deletePermintaanTarget, setDeletePermintaanTarget] = useState<PermintaanLembur | null>(null)
+  const [deletePegawaiTarget, setDeletePegawaiTarget] = useState<Pegawai | null>(null)
   const [printSpkl, setPrintSpkl] = useState<PermintaanLembur | null>(null)
   const [includeSpklLampiran, setIncludeSpklLampiran] = useState(false)
   const [downloadingWordId, setDownloadingWordId] = useState<string | null>(null)
@@ -266,6 +269,55 @@ export function AdminSpklModule({
     }
   }
 
+  const handleConfirmDeletePermintaan = async () => {
+    if (!deletePermintaanTarget) return
+    const target = deletePermintaanTarget
+    setDeletePermintaanTarget(null)
+    setBusyId(target.id)
+    try {
+      await repository.deletePermintaanLembur(target.id)
+      await onRefresh()
+      onNotify(
+        'success',
+        'Permintaan & SPKL Dihapus',
+        `Pengajuan dari ${target.dari} telah dihapus permanen dari database.`
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Menghapus Permintaan',
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat menghapus.'
+      )
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleConfirmDeletePegawai = async () => {
+    if (!deletePegawaiTarget) return
+    const target = deletePegawaiTarget
+    setDeletePegawaiTarget(null)
+    if (target.is_pimpinan) {
+      onNotify(
+        'error',
+        'Tidak Dapat Menghapus Kepala BPS Aktif',
+        'Tetapkan Kepala BPS pengganti terlebih dahulu sebelum menghapus data ini.'
+      )
+      return
+    }
+    try {
+      await repository.deletePegawai(target.id)
+      await onRefresh()
+      onNotify('success', 'Data Pegawai Dihapus', `${target.nama} berhasil dihapus dari Master Pegawai.`)
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Menghapus Pegawai',
+        err instanceof Error ? err.message : 'Pegawai mungkin masih memiliki riwayat laporan/permintaan aktif.'
+      )
+    }
+  }
+
   const openEditModal = (peg: Pegawai) => {
     setEditForm({
       id: peg.id,
@@ -349,7 +401,7 @@ export function AdminSpklModule({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="stagger-children space-y-5">
       {/* Admin Header Strip + Segmented Sub-view Switcher */}
       <section className="surface-card rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -617,6 +669,22 @@ export function AdminSpklModule({
                       </label>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setDeletePermintaanTarget(item)}
+                          aria-label={`Hapus permintaan lembur ${item.dari}`}
+                          title="Hapus permanen dari database"
+                          className="btn-icon-danger flex h-10 w-10 items-center justify-center rounded-xl"
+                          style={{
+                            backgroundColor: 'var(--surface-solid)',
+                            color: 'var(--bps-red)',
+                            border: '1px solid var(--separator-strong)',
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+
                         {item.status !== 'ditolak' && (
                           <button
                             type="button"
@@ -962,14 +1030,32 @@ export function AdminSpklModule({
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(p)}
-                      className="btn-secondary shrink-0 !min-h-[36px] !px-3 !py-1.5 !text-xs"
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Edit</span>
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(p)}
+                        className="btn-secondary !min-h-[36px] !px-3 !py-1.5 !text-xs"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                      {!p.is_pimpinan && (
+                        <button
+                          type="button"
+                          onClick={() => setDeletePegawaiTarget(p)}
+                          aria-label={`Hapus pegawai ${p.nama}`}
+                          title="Hapus dari Master Pegawai"
+                          className="btn-icon-danger flex h-9 w-9 items-center justify-center rounded-xl"
+                          style={{
+                            backgroundColor: 'var(--surface-solid)',
+                            color: 'var(--bps-red)',
+                            border: '1px solid var(--separator-strong)',
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -981,8 +1067,8 @@ export function AdminSpklModule({
       {/* MODAL EDIT PEGAWAI / KEPALA BPS (LIQUID GLASS — KHUSUS ADMIN) */}
       {editForm && (
         <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ backgroundColor: 'rgba(14, 13, 21, 0.52)' }}
+          className="no-print animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+          style={{ backgroundColor: 'rgba(12, 18, 29, 0.50)' }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-pegawai-title"
@@ -1209,6 +1295,36 @@ export function AdminSpklModule({
         destructive
         onConfirm={handleConfirmReject}
         onCancel={() => setRejectTarget(null)}
+      />
+
+      {/* Confirm Delete Permintaan/SPKL Dialog */}
+      <ConfirmDialog
+        open={deletePermintaanTarget !== null}
+        title="Hapus Permanen Permintaan & SPKL?"
+        description={
+          deletePermintaanTarget
+            ? `Data pengajuan dari ${deletePermintaanTarget.dari} (${formatPermintaanDatesWord(deletePermintaanTarget.tanggal_list, deletePermintaanTarget.tanggal_mulai, deletePermintaanTarget.tanggal_selesai)}) akan dihapus permanen dari database.`
+            : ''
+        }
+        confirmLabel="Hapus Permanen"
+        destructive
+        onConfirm={handleConfirmDeletePermintaan}
+        onCancel={() => setDeletePermintaanTarget(null)}
+      />
+
+      {/* Confirm Delete Pegawai Dialog */}
+      <ConfirmDialog
+        open={deletePegawaiTarget !== null}
+        title="Hapus Data Pegawai?"
+        description={
+          deletePegawaiTarget
+            ? `${deletePegawaiTarget.nama} (NIP. ${deletePegawaiTarget.nip}) akan dihapus dari Master Pegawai.`
+            : ''
+        }
+        confirmLabel="Hapus Pegawai"
+        destructive
+        onConfirm={handleConfirmDeletePegawai}
+        onCancel={() => setDeletePegawaiTarget(null)}
       />
 
       {/* Print SPKL Modal */}

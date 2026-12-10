@@ -466,7 +466,7 @@ export function AttendanceModule({
     : 0
 
   return (
-    <div className="space-y-5">
+    <div className="stagger-children space-y-5">
       {/* STEP 1: IDENTITAS & VERIFIKASI NIP */}
       <section className="surface-card rounded-2xl p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

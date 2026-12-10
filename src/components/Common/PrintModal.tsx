@@ -51,8 +51,8 @@ export function PrintModal({
   const content = (
     <div
       id="print-portal-root"
-      className="fixed inset-0 z-50 flex flex-col overflow-y-auto"
-      style={{ backgroundColor: 'rgba(18, 18, 22, 0.72)' }}
+      className="animate-backdrop-in fixed inset-0 z-50 flex flex-col overflow-y-auto"
+      style={{ backgroundColor: 'rgba(12, 18, 29, 0.72)' }}
       role="dialog"
       aria-modal="true"
       aria-label={`Pratinjau Cetak ${title}`}

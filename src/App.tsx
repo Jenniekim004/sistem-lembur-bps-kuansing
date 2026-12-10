@@ -155,8 +155,16 @@ export default function App() {
   }
 
   const isAuthenticated = Boolean(loggedInPegawai || adminUser)
+  const isAdmin = Boolean(adminUser)
   const pendingCount = permintaanList.filter((p) => p.status === 'menunggu').length
   const kepalaBps = useMemo(() => resolveKepalaBps(pegawaiList), [pegawaiList])
+
+  // Prevent regular Pegawai from landing on Admin-only tabs
+  useEffect(() => {
+    if (!isAdmin && (activeTab === 'admin' || activeTab === 'sptpl')) {
+      setActiveTab('absensi')
+    }
+  }, [isAdmin, activeTab])
 
   if (!sessionReady) {
     return (
@@ -213,6 +221,8 @@ export default function App() {
             laporanList={laporanList}
             kepalaBps={kepalaBps}
             loading={loading}
+            isAdmin={isAdmin}
+            onRefresh={refreshAllData}
             onNotify={notify}
           />
         )}
@@ -222,12 +232,13 @@ export default function App() {
             pegawaiList={pegawaiList}
             permintaanList={permintaanList}
             kepalaBps={kepalaBps}
+            isAdmin={isAdmin}
             onRefresh={refreshAllData}
             onNotify={notify}
           />
         )}
 
-        {activeTab === 'admin' && (
+        {activeTab === 'admin' && isAdmin && (
           <AdminSpklModule
             adminUser={adminUser}
             isLiveSupabase={isLiveSupabase}
@@ -243,7 +254,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'sptpl' && (
+        {activeTab === 'sptpl' && isAdmin && (
           <SptplModule
             adminUser={adminUser}
             isLiveSupabase={isLiveSupabase}

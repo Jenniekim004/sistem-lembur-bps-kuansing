@@ -33,8 +33,8 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(0, 0, 0, 0.42)' }}
+      className="no-print animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+      style={{ backgroundColor: 'rgba(12, 18, 29, 0.48)' }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -83,7 +83,14 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             className="btn-prominent"
-            style={destructive ? { backgroundColor: 'var(--bps-red)' } : undefined}
+            style={
+              destructive
+                ? {
+                    background: 'linear-gradient(135deg, #D94657 0%, #BE2E40 100%)',
+                    boxShadow: '0 8px 20px rgba(190, 46, 64, 0.30)',
+                  }
+                : undefined
+            }
           >
             {confirmLabel}
           </button>

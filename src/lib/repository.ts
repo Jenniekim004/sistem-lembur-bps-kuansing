@@ -163,6 +163,35 @@ function savePermintaanDatesCache(ids: string[], dates: string[] | undefined): v
   }
 }
 
+function removePermintaanDateCache(id: string): void {
+  try {
+    const cache = readPermintaanDatesCache()
+    if (id in cache) {
+      delete cache[id]
+      localStorage.setItem('bps_lembur_permintaan_dates_v1', JSON.stringify(cache))
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Extract relative file path inside Supabase Storage bucket `dokumentasi-lembur`
+ * from its public URL so deleted reports also clean up their storage photos.
+ */
+function extractStoragePathFromPublicUrl(url: string): string | null {
+  if (!url) return null
+  const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`
+  const idx = url.indexOf(marker)
+  if (idx === -1) return null
+  const rawPath = url.slice(idx + marker.length).split('?')[0]
+  try {
+    return decodeURIComponent(rawPath)
+  } catch {
+    return rawPath
+  }
+}
+
 function normalizePermintaan(row: Record<string, unknown>): PermintaanLembur {
   const joinedPegawai =
     row.pegawai && typeof row.pegawai === 'object'
@@ -631,6 +660,7 @@ export const repository = {
   },
 
   async deletePermintaanLembur(id: string): Promise<void> {
+    removePermintaanDateCache(id)
     if (supabase) {
       const { error } = await supabase.from('permintaan_lembur').delete().eq('id', id)
       if (error) throw formatSupabaseError('Gagal menghapus permintaan lembur', error.message)
@@ -916,6 +946,48 @@ export const repository = {
     const list = readLocal<SptplArsip[]>(STORAGE_KEYS.sptpl, INITIAL_DEMO_SPTPL)
     writeLocal(
       STORAGE_KEYS.sptpl,
+      list.filter((item) => item.id !== id)
+    )
+  },
+
+  async deleteLaporanLembur(id: string, fotoUrls: string[] = []): Promise<number> {
+    let deletedPhotos = 0
+    if (supabase) {
+      // 1. Clean up associated photos from Supabase Storage bucket first to save quota
+      const storagePaths = fotoUrls
+        .map(extractStoragePathFromPublicUrl)
+        .filter((p): p is string => Boolean(p))
+
+      if (storagePaths.length > 0) {
+        const { data: removed } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove(storagePaths)
+        deletedPhotos = removed?.length ?? storagePaths.length
+      }
+
+      // 2. Delete the laporan_lembur row
+      const { error } = await supabase.from('laporan_lembur').delete().eq('id', id)
+      if (error) throw formatSupabaseError('Gagal menghapus laporan lembur', error.message)
+      return deletedPhotos
+    }
+
+    const list = readLocal<LaporanLembur[]>(STORAGE_KEYS.laporan, INITIAL_DEMO_LAPORAN)
+    writeLocal(
+      STORAGE_KEYS.laporan,
+      list.filter((item) => item.id !== id)
+    )
+    return fotoUrls.length
+  },
+
+  async deletePegawai(id: string): Promise<void> {
+    if (supabase) {
+      const { error } = await supabase.from('pegawai').delete().eq('id', id)
+      if (error) throw formatSupabaseError('Gagal menghapus data pegawai', error.message)
+      return
+    }
+    const list = readLocal<Pegawai[]>(STORAGE_KEYS.pegawai, INITIAL_DEMO_PEGAWAI)
+    writeLocal(
+      STORAGE_KEYS.pegawai,
       list.filter((item) => item.id !== id)
     )
   },

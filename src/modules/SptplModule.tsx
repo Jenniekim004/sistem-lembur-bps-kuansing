@@ -261,7 +261,7 @@ export function SptplModule({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="stagger-children space-y-6">
       {/* GENERATOR CONTROL PANEL */}
       <section className="surface-card rounded-2xl p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -688,11 +688,11 @@ export function SptplModule({
                       type="button"
                       onClick={() => setDeleteTarget(arsip)}
                       aria-label={`Hapus arsip SPTPL ${arsip.nomor_surat}`}
-                      className="flex h-10 w-10 items-center justify-center rounded-xl transition-colors"
+                      className="btn-icon-danger flex h-10 w-10 items-center justify-center rounded-xl"
                       style={{
-                        backgroundColor: 'var(--surface-primary)',
+                        backgroundColor: 'var(--surface-solid)',
                         color: 'var(--bps-red)',
-                        border: '1px solid var(--separator)',
+                        border: '1px solid var(--separator-strong)',
                       }}
                     >
                       <Trash2 className="h-4 w-4" />

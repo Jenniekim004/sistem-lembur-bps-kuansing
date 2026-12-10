@@ -6,6 +6,7 @@ import {
   Printer,
   Search,
   Send,
+  Trash2,
   Users,
   X,
 } from 'lucide-react'
@@ -17,6 +18,7 @@ import {
 } from '../lib/overtime'
 import { repository } from '../lib/repository'
 import { downloadPermintaanLemburWord } from '../lib/wordExport'
+import { ConfirmDialog } from '../components/Common/ConfirmDialog'
 import { KepegawaianBadge, PermintaanStatusBadge } from '../components/Common/StatusBadge'
 import { GlassSelect, type GlassSelectOption } from '../components/Common/GlassSelect'
 import { MultiDatePicker } from '../components/Common/MultiDatePicker'
@@ -37,6 +39,7 @@ interface RequestModuleProps {
   pegawaiList: Pegawai[]
   permintaanList: PermintaanLembur[]
   kepalaBps: KepalaBpsInfo
+  isAdmin?: boolean
   onRefresh: () => Promise<void>
   onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void
 }
@@ -45,6 +48,7 @@ export function RequestModule({
   pegawaiList,
   permintaanList,
   kepalaBps,
+  isAdmin = false,
   onRefresh,
   onNotify,
 }: RequestModuleProps) {
@@ -65,6 +69,32 @@ export function RequestModule({
   const [printTarget, setPrintTarget] = useState<PermintaanLembur | null>(null)
   const [quickSignerId, setQuickSignerId] = useState('')
   const [downloadingWordId, setDownloadingWordId] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<PermintaanLembur | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setDeleteTarget(null)
+    setDeletingId(target.id)
+    try {
+      await repository.deletePermintaanLembur(target.id)
+      await onRefresh()
+      onNotify(
+        'success',
+        'Permintaan Lembur Dihapus',
+        `Pengajuan dari ${target.dari} telah dihapus permanen dari database.`
+      )
+    } catch (err) {
+      onNotify(
+        'error',
+        'Gagal Menghapus Permintaan',
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat menghapus data.'
+      )
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   const handleDownloadWord = async (item: PermintaanLembur) => {
     setDownloadingWordId(item.id)
@@ -212,7 +242,7 @@ export function RequestModule({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="stagger-children space-y-6">
       {/* FORM PERMINTAAN LEMBUR */}
       <form onSubmit={handleSubmit} className="surface-card rounded-2xl p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -674,6 +704,23 @@ export function RequestModule({
                       <Printer className="h-4 w-4" aria-hidden="true" />
                       <span>Cetak Form PDF</span>
                     </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        disabled={deletingId === item.id}
+                        onClick={() => setDeleteTarget(item)}
+                        aria-label={`Hapus permintaan lembur ${item.dari}`}
+                        title="Hapus permintaan lembur dari database"
+                        className="btn-icon-danger flex h-10 w-10 items-center justify-center rounded-xl"
+                        style={{
+                          backgroundColor: 'var(--surface-solid)',
+                          color: 'var(--bps-red)',
+                          border: '1px solid var(--separator-strong)',
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>
@@ -681,6 +728,20 @@ export function RequestModule({
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Hapus Form Permintaan Lembur?"
+        description={
+          deleteTarget
+            ? `Permintaan lembur dari ${deleteTarget.dari} (${formatPermintaanDatesWord(deleteTarget.tanggal_list, deleteTarget.tanggal_mulai, deleteTarget.tanggal_selesai)}) akan dihapus permanen dari database.`
+            : ''
+        }
+        confirmLabel="Hapus Permanen"
+        destructive
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
 
       <PrintModal
         open={printTarget !== null}
