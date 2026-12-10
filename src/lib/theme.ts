@@ -1,3 +1,5 @@
+'use client'
+
 import { useCallback, useEffect, useState } from 'react'
 
 export type ThemePreference = 'auto' | 'light' | 'dark'
@@ -16,6 +18,7 @@ export function getTimeBasedTheme(date = new Date()): ResolvedTheme {
 }
 
 export function readStoredThemePreference(): ThemePreference {
+  if (typeof window === 'undefined') return 'auto'
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY)
     if (raw === 'auto' || raw === 'light' || raw === 'dark') {
@@ -44,12 +47,30 @@ export interface AutoThemeState {
 }
 
 export function useAutoTheme(): AutoThemeState {
-  const [preference, setPreferenceState] = useState<ThemePreference>(() =>
-    readStoredThemePreference()
-  )
-  const [timeTheme, setTimeTheme] = useState<ResolvedTheme>(() => getTimeBasedTheme())
+  // Deterministic initial values prevent Next.js SSR / React 19 hydration mismatches.
+  // The inline script in src/app/layout.tsx already sets `data-theme` before first paint.
+  const [mounted, setMounted] = useState(false)
+  const [preference, setPreferenceState] = useState<ThemePreference>('auto')
+  const [timeTheme, setTimeTheme] = useState<ResolvedTheme>('light')
 
   const resolved: ResolvedTheme = preference === 'auto' ? timeTheme : preference
+
+  // Hydrate real stored preference and browser local clock on mount
+  useEffect(() => {
+    setPreferenceState(readStoredThemePreference())
+    setTimeTheme(getTimeBasedTheme())
+    setMounted(true)
+
+    const syncClock = () => setTimeTheme(getTimeBasedTheme())
+    const timer = window.setInterval(syncClock, 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  // Apply to <html> only after client mount so SSR default never overrides <head> script
+  useEffect(() => {
+    if (!mounted) return
+    applyResolvedTheme(resolved)
+  }, [mounted, resolved])
 
   const setPreference = useCallback((pref: ThemePreference) => {
     setPreferenceState(pref)
@@ -63,7 +84,13 @@ export function useAutoTheme(): AutoThemeState {
   const cyclePreference = useCallback(() => {
     setPreferenceState((prev) => {
       const next: ThemePreference =
-        prev === 'auto' ? (timeTheme === 'light' ? 'dark' : 'light') : prev === 'light' ? 'dark' : 'auto'
+        prev === 'auto'
+          ? timeTheme === 'light'
+            ? 'dark'
+            : 'light'
+          : prev === 'light'
+            ? 'dark'
+            : 'auto'
       try {
         localStorage.setItem(THEME_STORAGE_KEY, next)
       } catch {
@@ -72,19 +99,6 @@ export function useAutoTheme(): AutoThemeState {
       return next
     })
   }, [timeTheme])
-
-  // Apply immediately whenever resolved theme changes
-  useEffect(() => {
-    applyResolvedTheme(resolved)
-  }, [resolved])
-
-  // Re-check local clock every 30s so transition happens smoothly at 06:00 & 18:00
-  useEffect(() => {
-    const syncClock = () => setTimeTheme(getTimeBasedTheme())
-    syncClock()
-    const timer = window.setInterval(syncClock, 30_000)
-    return () => window.clearInterval(timer)
-  }, [])
 
   const shortLabel =
     preference === 'auto'

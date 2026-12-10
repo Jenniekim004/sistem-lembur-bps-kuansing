@@ -1,3 +1,5 @@
+'use client'
+
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react'
 import type { ToastMessage } from '../../types'
 

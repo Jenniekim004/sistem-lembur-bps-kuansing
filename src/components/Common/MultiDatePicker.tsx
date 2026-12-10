@@ -1,3 +1,5 @@
+'use client'
+
 import { useMemo, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Sparkles, Trash2, X } from 'lucide-react'
 import {

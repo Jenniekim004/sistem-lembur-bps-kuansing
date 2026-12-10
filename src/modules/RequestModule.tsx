@@ -1,3 +1,5 @@
+'use client'
+
 import { useMemo, useState, type FormEvent } from 'react'
 import {
   Check,

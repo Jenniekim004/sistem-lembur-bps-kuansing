@@ -1,3 +1,5 @@
+'use client'
+
 import { useState, type FormEvent } from 'react'
 import { Lock, LogIn, ShieldCheck } from 'lucide-react'
 import { repository } from '../../lib/repository'

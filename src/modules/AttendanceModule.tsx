@@ -1,3 +1,5 @@
+'use client'
+
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import {
   Camera,
@@ -62,6 +64,7 @@ export function AttendanceModule({
   const [nowClock, setNowClock] = useState(() => getCurrentTimeHHMMSS())
   const [selectedPegawaiId, setSelectedPegawaiId] = useState<string>(() => {
     if (loggedInPegawai) return loggedInPegawai.id
+    if (typeof window === 'undefined') return ''
     try {
       return sessionStorage.getItem(VERIFIED_PEGAWAI_KEY) ?? ''
     } catch {

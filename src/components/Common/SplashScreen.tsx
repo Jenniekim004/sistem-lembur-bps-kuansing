@@ -1,3 +1,5 @@
+'use client'
+
 import { useEffect, useState } from 'react'
 import { BPS_INFO } from '../../lib/constants'
 

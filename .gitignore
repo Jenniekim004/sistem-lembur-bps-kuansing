@@ -1,7 +1,14 @@
 # Dependencies
 node_modules
-dist
-dist-ssr
+.pnp
+.pnp.js
+
+# Next.js build outputs
+.next/
+out/
+dist/
+dist-ssr/
+next-env.d.ts
 *.local
 
 # Environment files (NEVER commit .env secrets to GitHub — set them in Vercel Environment Variables!)

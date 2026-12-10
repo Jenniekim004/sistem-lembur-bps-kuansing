@@ -1,3 +1,5 @@
+'use client'
+
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Printer, X, FileCheck2, FileDown } from 'lucide-react'
@@ -46,7 +48,7 @@ export function PrintModal({
     }
   }, [open, onClose])
 
-  if (!open) return null
+  if (!open || typeof document === 'undefined') return null
 
   const content = (
     <div

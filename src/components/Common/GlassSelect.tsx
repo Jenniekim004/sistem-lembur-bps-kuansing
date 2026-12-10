@@ -1,3 +1,5 @@
+'use client'
+
 import {
   useEffect,
   useLayoutEffect,
@@ -8,6 +10,9 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Search, X } from 'lucide-react'
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 export interface GlassSelectOption {
   value: string
@@ -120,7 +125,7 @@ export function GlassSelect({
     setMenuPos({ top, left, width, openUpward, maxHeight })
   }
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!open) return
     updatePosition()
     const onScrollOrResize = () => updatePosition()
@@ -270,6 +275,7 @@ export function GlassSelect({
 
       {open &&
         menuPos &&
+        typeof document !== 'undefined' &&
         createPortal(
           <div
             ref={menuRef}

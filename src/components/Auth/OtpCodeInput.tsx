@@ -1,3 +1,5 @@
+'use client'
+
 import { useEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react'
 
 interface OtpCodeInputProps {

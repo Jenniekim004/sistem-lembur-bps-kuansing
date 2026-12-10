@@ -1,17 +1,19 @@
+'use client'
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { LoginPortal } from './components/Auth/LoginPortal'
-import { SplashScreen } from './components/Common/SplashScreen'
-import { AppShell } from './components/Layout/AppShell'
-import { ToastBanner } from './components/Layout/ToastBanner'
-import { resolveKepalaBps } from './lib/constants'
-import { repository } from './lib/repository'
-import { supabase } from './lib/supabase'
-import { useAutoTheme } from './lib/theme'
-import { AttendanceModule } from './modules/AttendanceModule'
-import { ArchiveModule } from './modules/ArchiveModule'
-import { RequestModule } from './modules/RequestModule'
-import { AdminSpklModule } from './modules/AdminSpklModule'
-import { SptplModule } from './modules/SptplModule'
+import { LoginPortal } from '@/components/Auth/LoginPortal'
+import { SplashScreen } from '@/components/Common/SplashScreen'
+import { AppShell } from '@/components/Layout/AppShell'
+import { ToastBanner } from '@/components/Layout/ToastBanner'
+import { resolveKepalaBps } from '@/lib/constants'
+import { repository } from '@/lib/repository'
+import { supabase } from '@/lib/supabase'
+import { useAutoTheme } from '@/lib/theme'
+import { AttendanceModule } from '@/modules/AttendanceModule'
+import { ArchiveModule } from '@/modules/ArchiveModule'
+import { RequestModule } from '@/modules/RequestModule'
+import { AdminSpklModule } from '@/modules/AdminSpklModule'
+import { SptplModule } from '@/modules/SptplModule'
 import type {
   AdminMfaChallengeState,
   AdminUser,
@@ -21,11 +23,11 @@ import type {
   PermintaanLembur,
   SptplArsip,
   ToastMessage,
-} from './types'
+} from '@/types'
 
 const PEGAWAI_SESSION_KEY = 'bps_lembur_logged_in_pegawai_id'
 
-export default function App() {
+export function SijalurApp() {
   const [activeTab, setActiveTab] = useState<NavTabId>('absensi')
   const [pegawaiList, setPegawaiList] = useState<Pegawai[]>([])
   const [permintaanList, setPermintaanList] = useState<PermintaanLembur[]>([])
