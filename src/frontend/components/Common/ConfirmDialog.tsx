@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 
 interface ConfirmDialogProps {
@@ -22,6 +22,24 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const [rendered, setRendered] = useState(open)
+  const [closing, setClosing] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true)
+      setClosing(false)
+      return
+    }
+    if (!rendered) return
+    setClosing(true)
+    const timer = window.setTimeout(() => {
+      setRendered(false)
+      setClosing(false)
+    }, 260)
+    return () => window.clearTimeout(timer)
+  }, [open, rendered])
+
   useEffect(() => {
     if (!open) return
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -31,17 +49,23 @@ export function ConfirmDialog({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [open, onCancel])
 
-  if (!open) return null
+  if (!rendered) return null
 
   return (
     <div
-      className="no-print animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+      className={`no-print fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs ${
+        closing ? 'animate-backdrop-out pointer-events-none' : 'animate-backdrop-in'
+      }`}
       style={{ backgroundColor: 'rgba(12, 18, 29, 0.48)' }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
     >
-      <div className="liquid-glass-elevated animate-modal-in w-full max-w-md rounded-2xl p-6">
+      <div
+        className={`liquid-glass-elevated w-full max-w-md rounded-2xl p-6 ${
+          closing ? 'animate-modal-out' : 'animate-modal-in'
+        }`}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div
@@ -70,7 +94,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             aria-label="Tutup dialog"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[var(--surface-hover)]"
             style={{ color: 'var(--ink-secondary)' }}
           >
             <X className="h-4 w-4" />

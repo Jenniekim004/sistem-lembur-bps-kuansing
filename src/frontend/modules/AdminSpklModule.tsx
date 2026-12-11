@@ -75,6 +75,14 @@ interface EditPegawaiForm {
   is_pimpinan: boolean
 }
 
+function getPegawaiInitials(nama: string): string {
+  const clean = nama.split(',')[0]?.trim() || nama.trim()
+  const words = clean.split(/\s+/).filter(Boolean)
+  if (words.length === 0) return 'PG'
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
+  return `${words[0][0]}${words[1][0]}`.toUpperCase()
+}
+
 export function AdminSpklModule({
   adminUser,
   isLiveSupabase,
@@ -111,8 +119,9 @@ export function AdminSpklModule({
   const [includeSpklLampiran, setIncludeSpklLampiran] = useState(false)
   const [downloadingWordId, setDownloadingWordId] = useState<string | null>(null)
 
-  // Master Pegawai search & edit modal states
+  // Master Pegawai search, filter & edit modal states
   const [pegawaiSearch, setPegawaiSearch] = useState('')
+  const [pegawaiFilter, setPegawaiFilter] = useState<'ALL' | 'PNS' | 'PPPK' | 'MFA_ACTIVE'>('ALL')
   const [editForm, setEditForm] = useState<EditPegawaiForm | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
 
@@ -214,11 +223,18 @@ export function AdminSpklModule({
 
   const filteredPegawai = useMemo(() => {
     const q = pegawaiSearch.trim().toLowerCase()
-    const base = [...pegawaiList].sort((a, b) => {
-      if (a.is_pimpinan && !b.is_pimpinan) return -1
-      if (!a.is_pimpinan && b.is_pimpinan) return 1
-      return a.nama.localeCompare(b.nama, 'id')
-    })
+    const base = [...pegawaiList]
+      .filter((p) => {
+        if (pegawaiFilter === 'PNS') return p.status_kepegawaian === 'PNS'
+        if (pegawaiFilter === 'PPPK') return p.status_kepegawaian === 'PPPK'
+        if (pegawaiFilter === 'MFA_ACTIVE') return Boolean(mfaStatusMap[p.id]?.enabled)
+        return true
+      })
+      .sort((a, b) => {
+        if (a.is_pimpinan && !b.is_pimpinan) return -1
+        if (!a.is_pimpinan && b.is_pimpinan) return 1
+        return a.nama.localeCompare(b.nama, 'id')
+      })
     if (!q) return base
     return base.filter(
       (p) =>
@@ -228,7 +244,7 @@ export function AdminSpklModule({
         p.golongan.toLowerCase().includes(q) ||
         p.status_kepegawaian.toLowerCase().includes(q)
     )
-  }, [pegawaiList, pegawaiSearch])
+  }, [pegawaiList, pegawaiSearch, pegawaiFilter, mfaStatusMap])
 
   if (!adminUser) {
     return (
@@ -1179,17 +1195,25 @@ export function AdminSpklModule({
                 style={{ borderBottom: '1px solid var(--separator)' }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                    Daftar Master Pegawai ({pegawaiList.length})
-                  </h3>
-                  <span className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                    PNS: {pegawaiList.filter((p) => p.status_kepegawaian === 'PNS').length} • PPPK:{' '}
-                    {pegawaiList.filter((p) => p.status_kepegawaian === 'PPPK').length} • 2FA Aktif:{' '}
-                    <strong style={{ color: 'var(--bps-green)' }}>
-                      {Object.values(mfaStatusMap).filter((m) => m.enabled).length}
-                    </strong>
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <div
+                      className="flex h-8 w-8 items-center justify-center rounded-xl"
+                      style={{ backgroundColor: 'var(--bps-blue-soft)', color: 'var(--bps-blue)' }}
+                    >
+                      <Users className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold leading-tight" style={{ color: 'var(--ink-primary)' }}>
+                        Daftar Master Pegawai
+                      </h3>
+                      <p className="text-[11px]" style={{ color: 'var(--ink-tertiary)' }}>
+                        Menampilkan {filteredPegawai.length} dari {pegawaiList.length} pegawai
+                      </p>
+                    </div>
+                  </div>
                 </div>
+
+                {/* Search Input */}
                 <div className="relative">
                   <Search
                     className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
@@ -1205,108 +1229,240 @@ export function AdminSpklModule({
                     className="input-hig pl-10"
                   />
                 </div>
+
+                {/* Smooth Filter Pills */}
+                <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter daftar pegawai">
+                  {(
+                    [
+                      { id: 'ALL', label: `Semua (${pegawaiList.length})`, tone: 'blue' },
+                      {
+                        id: 'PNS',
+                        label: `PNS (${pegawaiList.filter((p) => p.status_kepegawaian === 'PNS').length})`,
+                        tone: 'blue',
+                      },
+                      {
+                        id: 'PPPK',
+                        label: `PPPK (${pegawaiList.filter((p) => p.status_kepegawaian === 'PPPK').length})`,
+                        tone: 'orange',
+                      },
+                      {
+                        id: 'MFA_ACTIVE',
+                        label: `2FA Aktif (${Object.values(mfaStatusMap).filter((m) => m.enabled).length})`,
+                        tone: 'green',
+                      },
+                    ] as const
+                  ).map((pill) => {
+                    const active = pegawaiFilter === pill.id
+                    const activeBg =
+                      pill.tone === 'green'
+                        ? 'var(--bps-green-soft)'
+                        : pill.tone === 'orange'
+                          ? 'var(--bps-orange-soft)'
+                          : 'var(--bps-blue-soft)'
+                    const activeColor =
+                      pill.tone === 'green'
+                        ? 'var(--bps-green)'
+                        : pill.tone === 'orange'
+                          ? 'var(--bps-orange)'
+                          : 'var(--bps-blue)'
+                    return (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setPegawaiFilter(pill.id)}
+                        className="rounded-full px-3 py-1 text-xs font-semibold transition-all duration-200 hover:scale-[1.03] active:scale-[0.97]"
+                        style={{
+                          backgroundColor: active ? activeBg : 'var(--surface-secondary)',
+                          color: active ? activeColor : 'var(--ink-secondary)',
+                          border: active
+                            ? `1px solid ${activeColor}`
+                            : '1px solid var(--separator)',
+                        }}
+                      >
+                        {pill.label}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
 
-              <div className="max-h-[580px] divide-y overflow-y-auto glass-scroll" style={{ borderColor: 'var(--separator)' }}>
-                {filteredPegawai.map((p) => (
+              {/* Inset Rounded Cards List — Ultra Clean Soft Hairline Design */}
+              <div
+                className="max-h-[580px] space-y-2 overflow-y-auto p-3.5 glass-scroll"
+                style={{ backgroundColor: 'var(--surface-secondary)' }}
+              >
+                {filteredPegawai.length === 0 ? (
                   <div
-                    key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-[var(--surface-hover)]"
+                    className="rounded-2xl px-6 py-10 text-center"
+                    style={{
+                      backgroundColor: 'var(--surface-solid)',
+                      border: '1px solid var(--separator)',
+                    }}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                          {p.nama}
-                        </span>
-                        <KepegawaianBadge status={p.status_kepegawaian} />
-                        {p.is_pimpinan && (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold"
-                            style={{
-                              backgroundColor: 'var(--bps-blue-soft)',
-                              color: 'var(--bps-blue)',
-                            }}
-                          >
-                            <Crown className="h-3 w-3" aria-hidden="true" />
-                            Kepala BPS
-                          </span>
-                        )}
-                        {mfaStatusMap[p.id]?.enabled ? (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                            style={{
-                              backgroundColor: 'var(--bps-green-soft)',
-                              color: 'var(--bps-green)',
-                            }}
-                            title="Google Authenticator aktif untuk pegawai ini"
-                          >
-                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                            2FA Aktif
-                          </span>
-                        ) : (
-                          <span
-                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium"
-                            style={{
-                              backgroundColor: 'var(--surface-secondary)',
-                              color: 'var(--ink-tertiary)',
-                            }}
-                            title="Akan otomatis diminta scan QR saat login pertama kali"
-                          >
-                            Belum 2FA
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-mono-tabular mt-0.5 text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                        NIP. {p.nip} • Gol. {p.golongan}
-                        {p.pangkat && p.pangkat !== '-' ? ` (${p.pangkat})` : ''}
-                      </p>
-                      <p className="text-xs" style={{ color: 'var(--ink-tertiary)' }}>
-                        {p.jabatan}
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {mfaStatusMap[p.id] && (
-                        <button
-                          type="button"
-                          disabled={busyResetMfaId === p.id}
-                          onClick={() => setResetMfaTarget(p)}
-                          title="Reset Google Authenticator pegawai (jika ganti / hilang HP)"
-                          className="btn-secondary !min-h-[36px] !px-2.5 !py-1.5 !text-xs"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" style={{ color: 'var(--bps-orange)' }} aria-hidden="true" />
-                          <span className="hidden sm:inline">
-                            {busyResetMfaId === p.id ? 'Mereset...' : 'Reset 2FA'}
-                          </span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(p)}
-                        className="btn-secondary !min-h-[36px] !px-3 !py-1.5 !text-xs"
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-                      {!p.is_pimpinan && (
-                        <button
-                          type="button"
-                          onClick={() => setDeletePegawaiTarget(p)}
-                          aria-label={`Hapus pegawai ${p.nama}`}
-                          title="Hapus dari Master Pegawai"
-                          className="btn-icon-danger flex h-9 w-9 items-center justify-center rounded-xl"
-                          style={{
-                            backgroundColor: 'var(--surface-solid)',
-                            color: 'var(--bps-red)',
-                            border: '1px solid var(--separator-strong)',
-                          }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                      Pegawai tidak ditemukan
+                    </p>
+                    <p className="mt-1 text-xs" style={{ color: 'var(--ink-tertiary)' }}>
+                      Coba ubah kata kunci pencarian atau pilih filter &ldquo;Semua&rdquo;.
+                    </p>
                   </div>
-                ))}
+                ) : (
+                  filteredPegawai.map((p, idx) => {
+                    const isMfaActive = Boolean(mfaStatusMap[p.id]?.enabled)
+                    return (
+                      <div
+                        key={p.id}
+                        style={{ animationDelay: `${Math.min(idx * 24, 220)}ms` }}
+                        className="pegawai-row-card flex flex-col gap-3 rounded-2xl px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          {/* Crisp Initials Avatar Squircle */}
+                          <div className="relative shrink-0">
+                            <div
+                              className="flex h-10 w-10 items-center justify-center rounded-xl text-xs font-bold tracking-tight"
+                              style={{
+                                background: p.is_pimpinan
+                                  ? 'var(--accent-gradient)'
+                                  : p.status_kepegawaian === 'PPPK'
+                                    ? 'var(--bps-orange-soft)'
+                                    : 'var(--bps-blue-soft)',
+                                color: p.is_pimpinan
+                                  ? '#FFFFFF'
+                                  : p.status_kepegawaian === 'PPPK'
+                                    ? 'var(--bps-orange)'
+                                    : 'var(--bps-blue)',
+                              }}
+                              aria-hidden="true"
+                            >
+                              {p.is_pimpinan ? (
+                                <Crown className="h-4 w-4" />
+                              ) : (
+                                getPegawaiInitials(p.nama)
+                              )}
+                            </div>
+                            {isMfaActive && (
+                              <span
+                                className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-[var(--surface-solid)]"
+                                style={{ backgroundColor: 'var(--bps-green)' }}
+                                title="Google Authenticator aktif"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className="text-sm font-semibold leading-snug"
+                                style={{ color: 'var(--ink-primary)' }}
+                              >
+                                {p.nama}
+                              </span>
+                              <KepegawaianBadge status={p.status_kepegawaian} />
+                              {p.is_pimpinan && (
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold"
+                                  style={{
+                                    backgroundColor: 'var(--bps-blue-soft)',
+                                    color: 'var(--bps-blue)',
+                                  }}
+                                >
+                                  <Crown className="h-3 w-3" aria-hidden="true" />
+                                  Kepala BPS
+                                </span>
+                              )}
+                              {isMfaActive ? (
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                                  style={{
+                                    backgroundColor: 'var(--bps-green-soft)',
+                                    color: 'var(--bps-green)',
+                                  }}
+                                  title="Google Authenticator aktif untuk pegawai ini"
+                                >
+                                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                                  2FA Aktif
+                                </span>
+                              ) : (
+                                <span
+                                  className="inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                                  style={{
+                                    backgroundColor: 'var(--surface-secondary)',
+                                    color: 'var(--ink-tertiary)',
+                                  }}
+                                  title="Akan otomatis diminta scan QR saat login pertama kali"
+                                >
+                                  Belum 2FA
+                                </span>
+                              )}
+                            </div>
+
+                            <p
+                              className="font-mono-tabular mt-1 text-xs leading-snug"
+                              style={{ color: 'var(--ink-secondary)' }}
+                            >
+                              NIP. {p.nip} &bull; Gol. {p.golongan}
+                              {p.pangkat && p.pangkat !== '-' ? ` (${p.pangkat})` : ''}
+                            </p>
+                            <p
+                              className="mt-0.5 truncate text-xs"
+                              style={{ color: 'var(--ink-tertiary)' }}
+                            >
+                              {p.jabatan}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center justify-end gap-1.5 sm:pl-2">
+                          {mfaStatusMap[p.id] && (
+                            <button
+                              type="button"
+                              disabled={busyResetMfaId === p.id}
+                              onClick={() => setResetMfaTarget(p)}
+                              title="Reset Google Authenticator pegawai (jika ganti / hilang HP)"
+                              className="btn-secondary !min-h-[36px] !rounded-xl !px-2.5 !py-1.5 !text-xs"
+                            >
+                              <RotateCcw
+                                className="h-3.5 w-3.5"
+                                style={{ color: 'var(--bps-orange)' }}
+                                aria-hidden="true"
+                              />
+                              <span className="hidden sm:inline">
+                                {busyResetMfaId === p.id ? 'Mereset...' : 'Reset 2FA'}
+                              </span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(p)}
+                            className="btn-secondary !min-h-[36px] !rounded-xl !px-3 !py-1.5 !text-xs"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                          {!p.is_pimpinan && (
+                            <button
+                              type="button"
+                              onClick={() => setDeletePegawaiTarget(p)}
+                              aria-label={`Hapus pegawai ${p.nama}`}
+                              title="Hapus dari Master Pegawai"
+                              className="btn-icon-danger flex h-9 w-9 items-center justify-center rounded-xl"
+                              style={{
+                                backgroundColor: 'var(--surface-solid)',
+                                color: 'var(--bps-red)',
+                                border: '1px solid var(--separator-strong)',
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
               </div>
             </section>
           </div>
@@ -1523,64 +1679,79 @@ export function AdminSpklModule({
             </div>
 
             <div
-              className="max-h-[460px] divide-y overflow-y-auto glass-scroll"
-              style={{ borderColor: 'var(--separator)' }}
+              className="max-h-[460px] space-y-2 overflow-y-auto p-3.5 glass-scroll"
+              style={{ backgroundColor: 'var(--surface-secondary)' }}
             >
-              {filteredSuperAdminPegawai.map((p) => {
+              {filteredSuperAdminPegawai.map((p, idx) => {
                 const status = mfaStatusMap[p.id]
                 return (
                   <div
                     key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-[var(--surface-hover)]"
+                    style={{ animationDelay: `${Math.min(idx * 22, 200)}ms` }}
+                    className="pegawai-row-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                          {p.nama}
-                        </span>
-                        {status?.enabled ? (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                            style={{
-                              backgroundColor: 'var(--bps-green-soft)',
-                              color: 'var(--bps-green)',
-                            }}
-                          >
-                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                            2FA Aktif
-                          </span>
-                        ) : status ? (
-                          <span
-                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                            style={{
-                              backgroundColor: 'var(--bps-orange-soft)',
-                              color: 'var(--bps-orange)',
-                            }}
-                          >
-                            Menunggu Scan QR
-                          </span>
-                        ) : (
-                          <span
-                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium"
-                            style={{
-                              backgroundColor: 'var(--surface-secondary)',
-                              color: 'var(--ink-tertiary)',
-                            }}
-                          >
-                            Belum 2FA
-                          </span>
-                        )}
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <div
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold"
+                        style={{
+                          backgroundColor: status?.enabled
+                            ? 'var(--bps-green-soft)'
+                            : 'var(--bps-blue-soft)',
+                          color: status?.enabled ? 'var(--bps-green)' : 'var(--bps-blue)',
+                        }}
+                        aria-hidden="true"
+                      >
+                        {getPegawaiInitials(p.nama)}
                       </div>
-                      <p className="font-mono-tabular mt-0.5 text-xs" style={{ color: 'var(--ink-tertiary)' }}>
-                        NIP. {p.nip} • {p.jabatan}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                            {p.nama}
+                          </span>
+                          {status?.enabled ? (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                              style={{
+                                backgroundColor: 'var(--bps-green-soft)',
+                                color: 'var(--bps-green)',
+                              }}
+                            >
+                              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                              2FA Aktif
+                            </span>
+                          ) : status ? (
+                            <span
+                              className="inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                              style={{
+                                backgroundColor: 'var(--bps-orange-soft)',
+                                color: 'var(--bps-orange)',
+                              }}
+                            >
+                              Menunggu Scan QR
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                              style={{
+                                backgroundColor: 'var(--surface-secondary)',
+                                color: 'var(--ink-tertiary)',
+                              }}
+                            >
+                              Belum 2FA
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-mono-tabular mt-0.5 truncate text-xs" style={{ color: 'var(--ink-tertiary)' }}>
+                          NIP. {p.nip} &bull; {p.jabatan}
+                        </p>
+                      </div>
                     </div>
 
                     <button
                       type="button"
                       disabled={!status || busyResetMfaId === p.id}
                       onClick={() => setResetMfaTarget(p)}
-                      className="btn-secondary !min-h-[36px] !px-3 !py-1.5 !text-xs"
+                      className="btn-secondary !min-h-[36px] !rounded-xl !px-3 !py-1.5 !text-xs"
                     >
                       <RotateCcw
                         className="h-3.5 w-3.5"

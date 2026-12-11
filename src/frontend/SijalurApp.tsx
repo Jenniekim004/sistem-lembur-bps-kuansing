@@ -46,18 +46,25 @@ export function SijalurApp() {
   const isLiveSupabase = repository.isLiveSupabase()
 
   const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id))
+    setToasts((prev) => {
+      const target = prev.find((t) => t.id === id)
+      if (!target || target.exiting) return prev
+      return prev.map((t) => (t.id === id ? { ...t, exiting: true } : t))
+    })
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id))
+    }, 480)
   }, [])
 
   const notify = useCallback(
     (type: 'success' | 'error' | 'info', title: string, description?: string) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-      setToasts((prev) => [...prev.slice(-2), { id, type, title, description }])
+      setToasts((prev) => [...prev.slice(-2), { id, type, title, description, exiting: false }])
       window.setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id))
-      }, 5000)
+        dismissToast(id)
+      }, 4200)
     },
-    []
+    [dismissToast]
   )
 
   const refreshAllData = useCallback(async () => {

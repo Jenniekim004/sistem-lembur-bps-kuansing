@@ -193,4 +193,5 @@ export interface ToastMessage {
   type: 'success' | 'error' | 'info'
   title: string
   description?: string
+  exiting?: boolean
 }

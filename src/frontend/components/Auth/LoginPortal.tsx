@@ -297,13 +297,13 @@ export function LoginPortal({
             )}
           </div>
 
-          {/* STEP 2: GOOGLE AUTHENTICATOR (PEGAWAI OR ADMIN) */}
+          {/* STEP 2: GOOGLE AUTHENTICATOR (PNS, PPPK, OR ADMIN) */}
           {pegawaiMfa ? (
             <TotpChallengeCard
               mode={pegawaiMfa.begin.enrolled ? 'verify' : 'enroll'}
-              roleLabel="Pegawai"
+              roleLabel={pegawaiMfa.pegawai.status_kepegawaian === 'PPPK' ? 'PPPK' : 'PNS'}
               accountTitle={pegawaiMfa.pegawai.nama}
-              accountSubtitle={`NIP. ${pegawaiMfa.pegawai.nip} • ${pegawaiMfa.pegawai.jabatan}`}
+              accountSubtitle={`${pegawaiMfa.pegawai.status_kepegawaian === 'PPPK' ? 'NI PPPK.' : 'NIP.'} ${pegawaiMfa.pegawai.nip} • ${pegawaiMfa.pegawai.jabatan}`}
               qrCodeDataUrl={pegawaiMfa.begin.qrCodeDataUrl}
               secret={pegawaiMfa.begin.secret}
               code={otpCode}
@@ -466,7 +466,7 @@ export function LoginPortal({
                       className="mb-1.5 block text-xs font-semibold uppercase tracking-wide"
                       style={{ color: 'var(--ink-secondary)' }}
                     >
-                      Nama Pegawai
+                      Nama Pegawai (PNS &amp; PPPK)
                     </label>
                     <GlassSelect
                       id="login-pegawai-select"
@@ -478,11 +478,11 @@ export function LoginPortal({
                       placeholder={
                         loadingPegawai
                           ? 'Memuat daftar pegawai...'
-                          : 'Pilih nama Anda (atau langsung ketik NIP)'
+                          : 'Pilih nama PNS / PPPK (atau langsung ketik NIP)'
                       }
-                      searchPlaceholder="Ketik nama, jabatan, atau NIP..."
+                      searchPlaceholder="Ketik nama, status PNS/PPPK, jabatan, atau NIP..."
                       emptyText="Pegawai tidak ditemukan."
-                      ariaLabel="Pilih nama pegawai"
+                      ariaLabel="Pilih nama pegawai PNS atau PPPK"
                       onChange={(val) => {
                         setSelectedPegawaiId(val)
                         setPegawaiError(null)
@@ -496,7 +496,7 @@ export function LoginPortal({
                       className="mb-1.5 block text-xs font-semibold uppercase tracking-wide"
                       style={{ color: 'var(--ink-secondary)' }}
                     >
-                      Verifikasi NIP (18 Digit)
+                      Verifikasi NIP / NI PPPK (18 Digit)
                     </label>
                     <div className="relative">
                       <KeyRound
@@ -575,7 +575,7 @@ export function LoginPortal({
                     style={{ color: 'var(--ink-tertiary)' }}
                   >
                     <ShieldCheck className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
-                    <span>Dilindungi verifikasi 2 langkah Google Authenticator</span>
+                    <span>Wajib Google Authenticator untuk seluruh PNS &amp; PPPK</span>
                   </p>
                 </form>
               ) : (
@@ -654,7 +654,7 @@ export function LoginPortal({
                     style={{ color: 'var(--ink-tertiary)' }}
                   >
                     <ShieldCheck className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
-                    <span>Dilindungi verifikasi 2 langkah Google Authenticator</span>
+                    <span>Wajib Google Authenticator untuk seluruh PNS &amp; PPPK</span>
                   </p>
 
                   {!isLiveSupabase && (

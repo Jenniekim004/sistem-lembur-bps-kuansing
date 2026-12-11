@@ -14,7 +14,7 @@ import { OtpCodeInput } from './OtpCodeInput'
 
 interface TotpChallengeCardProps {
   mode: 'enroll' | 'verify'
-  roleLabel: 'Pegawai' | 'Admin'
+  roleLabel: 'PNS' | 'PPPK' | 'Pegawai' | 'Admin'
   accountTitle: string
   accountSubtitle?: string
   qrCodeDataUrl?: string
@@ -106,8 +106,9 @@ export function TotpChallengeCard({
         <span
           className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
           style={{
-            backgroundColor: 'var(--bps-blue-soft)',
-            color: 'var(--bps-blue)',
+            backgroundColor:
+              roleLabel === 'PPPK' ? 'var(--bps-orange-soft)' : 'var(--bps-blue-soft)',
+            color: roleLabel === 'PPPK' ? 'var(--bps-orange)' : 'var(--bps-blue)',
           }}
         >
           <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -328,7 +329,7 @@ export function TotpChallengeCard({
 
       {mode === 'verify' && (
         <p className="text-center text-[11px] leading-relaxed" style={{ color: 'var(--ink-tertiary)' }}>
-          {roleLabel === 'Pegawai'
+          {roleLabel !== 'Admin'
             ? 'Ganti HP atau aplikasi terhapus? Hubungi Admin untuk mereset Google Authenticator Anda.'
             : 'Pastikan jam & tanggal HP diatur otomatis agar kode 6 digit selalu sinkron.'}
         </p>
