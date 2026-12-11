@@ -1104,6 +1104,29 @@ body {
   }
 }
 
+/* Admin-only Direct Inline Letter Editing inside PrintModal (stripped completely on print) */
+.a4-editable-active {
+  outline: 2.5px dashed var(--bps-blue);
+  outline-offset: 4px;
+  cursor: text;
+  transition: outline-color 200ms ease, box-shadow 200ms ease;
+}
+
+.a4-editable-active .a4-paper p:hover,
+.a4-editable-active .a4-paper td:hover,
+.a4-editable-active .a4-paper th:hover,
+.a4-editable-active .a4-paper h2:hover,
+.a4-editable-active .a4-paper h3:hover,
+.a4-editable-active .a4-paper div:hover {
+  background-color: rgba(45, 110, 196, 0.045);
+  border-radius: 3px;
+}
+
+.a4-editable-active:focus {
+  outline: 2.5px solid var(--bps-blue);
+  box-shadow: 0 0 0 6px var(--bps-blue-soft);
+}
+
 /* ============================================================================
    @MEDIA PRINT — CLEAN A4 PORTRAIT WITHOUT NAVBAR, SIDEBAR, OR BUTTONS
    ============================================================================ */
@@ -1159,6 +1182,13 @@ body {
     border: none !important;
     border-radius: 0 !important;
     transform: none !important;
+  }
+
+  .a4-editable-active,
+  .a4-editable-active * {
+    outline: none !important;
+    box-shadow: none !important;
+    background-color: transparent !important;
   }
 
   .a4-paper .avoid-break {

@@ -3,7 +3,9 @@ import {
   formatBulanTahunSpkl,
   formatPermintaanDatesWord,
   formatTanggalIndonesia,
+  getDefaultSpklNomor,
   getTahunFromIso,
+  getTodayIsoDate,
 } from '@backend/services/overtime'
 import type { KepalaBpsInfo, PermintaanLembur } from '@shared/types'
 import { FooterBps, KopSuratBps } from './KopSuratBps'
@@ -16,10 +18,10 @@ interface SpklPrintProps {
 
 export function SpklPrint({ permintaan, includeLampiran = false, kepalaBps }: SpklPrintProps) {
   const kepala = kepalaBps ?? BPS_INFO.kepalaBps
-  const nomorSpkl = permintaan.nomor_spkl?.trim() || BPS_INFO.spklNomorPlaceholder
-  const tanggalSpkl = permintaan.tanggal_spkl || permintaan.tanggal_form
-  const bulanTahun = formatBulanTahunSpkl(permintaan.tanggal_mulai)
-  const tahun = getTahunFromIso(permintaan.tanggal_mulai)
+  const tanggalSpkl = permintaan.tanggal_spkl || getTodayIsoDate()
+  const nomorSpkl = permintaan.nomor_spkl?.trim() || getDefaultSpklNomor(tanggalSpkl)
+  const bulanTahun = formatBulanTahunSpkl(tanggalSpkl)
+  const tahun = getTahunFromIso(tanggalSpkl)
 
   return (
     <div>

@@ -17,10 +17,12 @@ import {
   formatHariTanggalIndonesia,
   formatHoursLabel,
   formatTanggalIndonesia,
+  getDefaultSptplNomor,
   getHariIndonesia,
   getRecentWeekendIsoDate,
   getTodayIsoDate,
   isWeekendDate,
+  syncNomorSuratYear,
 } from '@backend/services/overtime'
 import { repository } from '@backend/services/repository'
 import { downloadSptplWord, type SptplWordPayload } from '@backend/exporters/wordExport'
@@ -86,8 +88,10 @@ export function SptplModule({
       setTanggalLembur(defaultDate)
     }
   }, [availableDates, defaultDate, tanggalLembur])
-  const [nomorSurat, setNomorSurat] = useState<string>(BPS_INFO.sptplNomorPlaceholderPns)
   const [tanggalSurat, setTanggalSurat] = useState<string>(() => getTodayIsoDate())
+  const [nomorSurat, setNomorSurat] = useState<string>(() =>
+    getDefaultSptplNomor('PNS', getTodayIsoDate())
+  )
   const [saving, setSaving] = useState(false)
   const [printData, setPrintData] = useState<ActivePrintData | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SptplArsip | null>(null)
@@ -175,7 +179,7 @@ export function SptplModule({
       onNotify(
         'error',
         'Nomor Surat Wajib Diisi',
-        `Masukkan Nomor Surat SPTPL (contoh: ${BPS_INFO.sptplNomorPlaceholder}).`
+        `Masukkan Nomor Surat SPTPL (contoh: ${getDefaultSptplNomor(kategori, tanggalSurat)}).`
       )
       return
     }
@@ -381,7 +385,7 @@ export function SptplModule({
                     aria-checked={active}
                     onClick={() => {
                       setKategori(cat)
-                      setNomorSurat((prev) => adaptSptplNomorKategori(prev, cat))
+                      setNomorSurat((prev) => adaptSptplNomorKategori(prev, cat, tanggalSurat))
                     }}
                     className="flex min-h-[54px] flex-col items-start justify-center rounded-xl px-4 py-2.5 text-left transition-all"
                     style={{
@@ -427,11 +431,7 @@ export function SptplModule({
               type="text"
               value={nomorSurat}
               onChange={(e) => setNomorSurat(e.target.value)}
-              placeholder={
-                kategori === 'PPPK'
-                  ? BPS_INFO.sptplNomorPlaceholderPppk
-                  : BPS_INFO.sptplNomorPlaceholderPns
-              }
+              placeholder={getDefaultSptplNomor(kategori, tanggalSurat)}
               className="input-hig font-mono-tabular"
             />
             <p className="mt-1 text-xs" style={{ color: 'var(--ink-tertiary)' }}>
@@ -451,7 +451,11 @@ export function SptplModule({
               id="sptpl-tanggal-surat"
               type="date"
               value={tanggalSurat}
-              onChange={(e) => setTanggalSurat(e.target.value)}
+              onChange={(e) => {
+                const nextDate = e.target.value
+                setTanggalSurat(nextDate)
+                setNomorSurat((prev) => syncNomorSuratYear(prev, nextDate))
+              }}
               className="input-hig"
             />
             <p className="mt-1 text-xs" style={{ color: 'var(--ink-tertiary)' }}>
@@ -565,10 +569,7 @@ export function SptplModule({
               handleDownloadSptplWord(
                 {
                   nomorSurat:
-                    nomorSurat.trim() ||
-                    (kategori === 'PPPK'
-                      ? BPS_INFO.sptplNomorPlaceholderPppk
-                      : BPS_INFO.sptplNomorPlaceholderPns),
+                    nomorSurat.trim() || getDefaultSptplNomor(kategori, tanggalSurat),
                   tanggalSurat,
                   tanggalLembur,
                   kategori,
@@ -591,10 +592,7 @@ export function SptplModule({
             onClick={() =>
               setPrintData({
                 nomorSurat:
-                  nomorSurat.trim() ||
-                  (kategori === 'PPPK'
-                    ? BPS_INFO.sptplNomorPlaceholderPppk
-                    : BPS_INFO.sptplNomorPlaceholderPns),
+                  nomorSurat.trim() || getDefaultSptplNomor(kategori, tanggalSurat),
                 tanggalSurat,
                 tanggalLembur,
                 kategori,
@@ -767,6 +765,7 @@ export function SptplModule({
             ? `Tanggal Lembur: ${formatHariTanggalIndonesia(printData.tanggalLembur)} • ${printData.daftarPegawai.length} Pegawai`
             : undefined
         }
+        canEditContent
         onClose={() => setPrintData(null)}
         onDownloadWord={
           printData ? () => handleDownloadSptplWord(printData, 'print-modal') : undefined
@@ -799,9 +798,18 @@ export function SptplModule({
                   type="date"
                   value={printData.tanggalSurat}
                   onChange={(e) => {
-                    const next = e.target.value
-                    setPrintData((prev) => (prev ? { ...prev, tanggalSurat: next } : prev))
-                    setTanggalSurat(next)
+                    const nextDate = e.target.value
+                    setPrintData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            tanggalSurat: nextDate,
+                            nomorSurat: syncNomorSuratYear(prev.nomorSurat, nextDate),
+                          }
+                        : prev
+                    )
+                    setTanggalSurat(nextDate)
+                    setNomorSurat((prev) => syncNomorSuratYear(prev, nextDate))
                   }}
                   aria-label="Edit Tanggal Surat SPTPL"
                   className="input-hig min-h-[36px] w-auto py-1.5 text-xs"

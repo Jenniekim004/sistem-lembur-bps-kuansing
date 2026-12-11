@@ -6,7 +6,10 @@ import {
   formatHoursSptplNumber,
   formatPermintaanDatesWord,
   formatTanggalIndonesia,
+  getDefaultSpklNomor,
+  getDefaultSptplNomor,
   getTahunFromIso,
+  getTodayIsoDate,
 } from '@backend/services/overtime'
 import type {
   KepalaBpsInfo,
@@ -815,10 +818,10 @@ export async function buildSpklDocxBlob(
   const header = await createBpsHeader(docx, logoBytes)
   const footer = createBpsFooter(docx)
 
-  const nomorSpkl = permintaan.nomor_spkl?.trim() || BPS_INFO.spklNomorPlaceholder
-  const tanggalSpkl = permintaan.tanggal_spkl || permintaan.tanggal_form
-  const bulanTahun = formatBulanTahunSpkl(permintaan.tanggal_mulai)
-  const tahun = getTahunFromIso(permintaan.tanggal_mulai)
+  const tanggalSpkl = permintaan.tanggal_spkl || getTodayIsoDate()
+  const nomorSpkl = permintaan.nomor_spkl?.trim() || getDefaultSpklNomor(tanggalSpkl)
+  const bulanTahun = formatBulanTahunSpkl(tanggalSpkl)
+  const tahun = getTahunFromIso(tanggalSpkl)
 
   const buildKpaSigTable = () =>
     new Table({
@@ -1185,10 +1188,7 @@ export async function buildSptplDocxBlob(
   const header = await createBpsHeader(docx, logoBytes)
   const footer = createBpsFooter(docx)
 
-  const defaultNomor =
-    payload.kategori === 'PPPK'
-      ? BPS_INFO.sptplNomorPlaceholderPppk
-      : BPS_INFO.sptplNomorPlaceholderPns
+  const defaultNomor = getDefaultSptplNomor(payload.kategori, payload.tanggalSurat)
   const nomorSurat = payload.nomorSurat.trim() || defaultNomor
 
   // Exact 6-column widths summing to 9511 twips from the actual office .docx XML!

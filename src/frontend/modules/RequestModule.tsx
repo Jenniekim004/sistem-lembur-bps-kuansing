@@ -753,6 +753,7 @@ export function RequestModule({
             ? `${printTarget.dari} • ${formatPermintaanDatesWord(printTarget.tanggal_list, printTarget.tanggal_mulai, printTarget.tanggal_selesai)}`
             : undefined
         }
+        canEditContent={isAdmin}
         onClose={() => setPrintTarget(null)}
         onDownloadWord={printTarget ? () => handleDownloadWord(printTarget) : undefined}
         downloadingWord={printTarget !== null && downloadingWordId === printTarget.id}

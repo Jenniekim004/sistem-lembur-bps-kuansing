@@ -632,6 +632,7 @@ export function ArchiveModule({
             ? `${printBatch[0].nama_pegawai} • ${printBatch.length} Hari Lembur`
             : undefined
         }
+        canEditContent={isAdmin}
         onClose={() => setPrintBatch(null)}
       >
         {printBatch && <LaporanLemburPrint laporanList={printBatch} kepalaBps={kepalaBps} />}

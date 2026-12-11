@@ -4,6 +4,7 @@ import {
   formatHariSlashTanggal,
   formatHoursSptplNumber,
   formatTanggalIndonesia,
+  getDefaultSptplNomor,
 } from '@backend/services/overtime'
 import type { KepalaBpsInfo, SptplPegawaiEntry, StatusKepegawaian } from '@shared/types'
 import { FooterBps, KopSuratBps } from './KopSuratBps'
@@ -26,10 +27,7 @@ export function SptplPrint({
   kepalaBps,
 }: SptplPrintProps) {
   const kepala = kepalaBps ?? BPS_INFO.kepalaBps
-  const defaultPlaceholder =
-    kategori === 'PPPK'
-      ? BPS_INFO.sptplNomorPlaceholderPppk
-      : BPS_INFO.sptplNomorPlaceholderPns
+  const defaultPlaceholder = getDefaultSptplNomor(kategori, tanggalSurat)
 
   const isPns = kategori === 'PNS'
 

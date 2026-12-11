@@ -26,7 +26,9 @@ import { BPS_INFO } from '@shared/constants'
 import {
   formatPermintaanDatesWord,
   formatTanggalIndonesia,
+  getDefaultSpklNomor,
   getTodayIsoDate,
+  syncNomorSuratYear,
 } from '@backend/services/overtime'
 import { repository } from '@backend/services/repository'
 import { downloadSpklWord } from '@backend/exporters/wordExport'
@@ -258,10 +260,11 @@ export function AdminSpklModule({
   }
 
   const getDraft = (item: PermintaanLembur): SpklDraftFields => {
+    const activeDate = item.tanggal_spkl ?? getTodayIsoDate()
     return (
       drafts[item.id] ?? {
-        nomor_spkl: item.nomor_spkl ?? BPS_INFO.spklNomorPlaceholder,
-        tanggal_spkl: item.tanggal_spkl ?? getTodayIsoDate(),
+        nomor_spkl: item.nomor_spkl ?? getDefaultSpklNomor(activeDate),
+        tanggal_spkl: activeDate,
         catatan_admin: item.catatan_admin ?? '',
       }
     )
@@ -311,13 +314,18 @@ export function AdminSpklModule({
 
   const handleDownloadSpklWord = async (item: PermintaanLembur, mergeDraft = true) => {
     const draft = mergeDraft ? getDraft(item) : null
+    const activeTanggal = draft?.tanggal_spkl || item.tanggal_spkl || getTodayIsoDate()
     const payload: PermintaanLembur = draft
       ? {
           ...item,
-          nomor_spkl: draft.nomor_spkl.trim() || item.nomor_spkl || BPS_INFO.spklNomorPlaceholder,
-          tanggal_spkl: draft.tanggal_spkl || item.tanggal_spkl || getTodayIsoDate(),
+          nomor_spkl: draft.nomor_spkl.trim() || item.nomor_spkl || getDefaultSpklNomor(activeTanggal),
+          tanggal_spkl: activeTanggal,
         }
-      : item
+      : {
+          ...item,
+          tanggal_spkl: activeTanggal,
+          nomor_spkl: item.nomor_spkl?.trim() || getDefaultSpklNomor(activeTanggal),
+        }
 
     setDownloadingWordId(item.id)
     try {
@@ -825,7 +833,7 @@ export function AdminSpklModule({
                           onChange={(e) =>
                             updateDraft(item.id, item, { nomor_spkl: e.target.value })
                           }
-                          placeholder={BPS_INFO.spklNomorPlaceholder}
+                          placeholder={getDefaultSpklNomor(draft.tanggal_spkl)}
                           className="input-hig font-mono-tabular"
                         />
                       </div>
@@ -841,9 +849,13 @@ export function AdminSpklModule({
                           id={`spkl-tgl-${item.id}`}
                           type="date"
                           value={draft.tanggal_spkl}
-                          onChange={(e) =>
-                            updateDraft(item.id, item, { tanggal_spkl: e.target.value })
-                          }
+                          onChange={(e) => {
+                            const nextDate = e.target.value
+                            updateDraft(item.id, item, {
+                              tanggal_spkl: nextDate,
+                              nomor_spkl: syncNomorSuratYear(draft.nomor_spkl, nextDate),
+                            })
+                          }}
                           className="input-hig"
                         />
                       </div>
@@ -2095,9 +2107,10 @@ export function AdminSpklModule({
         title="Surat Perintah Kerja Lembur (SPKL)"
         subtitle={
           printSpkl
-            ? `${printSpkl.nomor_spkl || BPS_INFO.spklNomorPlaceholder} • ${printSpkl.dari}`
+            ? `${printSpkl.nomor_spkl || getDefaultSpklNomor(printSpkl.tanggal_spkl)} • ${printSpkl.dari}`
             : undefined
         }
+        canEditContent
         onClose={() => setPrintSpkl(null)}
         onDownloadWord={printSpkl ? () => handleDownloadSpklWord(printSpkl, false) : undefined}
         downloadingWord={printSpkl !== null && downloadingWordId === printSpkl.id}
@@ -2110,7 +2123,7 @@ export function AdminSpklModule({
                 </span>
                 <input
                   type="text"
-                  value={printSpkl.nomor_spkl ?? BPS_INFO.spklNomorPlaceholder}
+                  value={printSpkl.nomor_spkl ?? getDefaultSpklNomor(printSpkl.tanggal_spkl)}
                   onChange={(e) => {
                     const next = e.target.value
                     setPrintSpkl((prev) => (prev ? { ...prev, nomor_spkl: next } : prev))
@@ -2128,13 +2141,43 @@ export function AdminSpklModule({
                   type="date"
                   value={printSpkl.tanggal_spkl ?? getTodayIsoDate()}
                   onChange={(e) => {
-                    const next = e.target.value
-                    setPrintSpkl((prev) => (prev ? { ...prev, tanggal_spkl: next } : prev))
-                    updateDraft(printSpkl.id, printSpkl, { tanggal_spkl: next })
+                    const nextDate = e.target.value
+                    const syncedNomor = syncNomorSuratYear(
+                      printSpkl.nomor_spkl ?? getDefaultSpklNomor(nextDate),
+                      nextDate
+                    )
+                    setPrintSpkl((prev) =>
+                      prev ? { ...prev, tanggal_spkl: nextDate, nomor_spkl: syncedNomor } : prev
+                    )
+                    updateDraft(printSpkl.id, printSpkl, {
+                      tanggal_spkl: nextDate,
+                      nomor_spkl: syncedNomor,
+                    })
                   }}
                   aria-label="Edit Tanggal Surat SPKL"
                   className="input-hig min-h-[36px] w-auto py-1.5 text-xs"
                 />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const today = getTodayIsoDate()
+                    const syncedNomor = syncNomorSuratYear(
+                      printSpkl.nomor_spkl ?? getDefaultSpklNomor(today),
+                      today
+                    )
+                    setPrintSpkl((prev) =>
+                      prev ? { ...prev, tanggal_spkl: today, nomor_spkl: syncedNomor } : prev
+                    )
+                    updateDraft(printSpkl.id, printSpkl, {
+                      tanggal_spkl: today,
+                      nomor_spkl: syncedNomor,
+                    })
+                  }}
+                  className="btn-secondary !min-h-[36px] !px-2.5 !py-1 !text-xs"
+                  title="Samakan Tanggal, Bulan, Tahun DIPA & Nomor SPKL ke hari ini"
+                >
+                  Hari Ini
+                </button>
               </label>
             </>
           ) : undefined

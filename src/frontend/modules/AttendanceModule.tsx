@@ -48,6 +48,7 @@ interface AttendanceModuleProps {
   laporanList: LaporanLembur[]
   kepalaBps: KepalaBpsInfo
   isLiveSupabase: boolean
+  isAdmin?: boolean
   onRefresh: () => Promise<void>
   onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void
 }
@@ -58,6 +59,7 @@ export function AttendanceModule({
   laporanList,
   kepalaBps,
   isLiveSupabase,
+  isAdmin = false,
   onRefresh,
   onNotify,
 }: AttendanceModuleProps) {
@@ -1245,6 +1247,7 @@ export function AttendanceModule({
             ? `${printLaporan.nama_pegawai} • ${formatHariTanggalIndonesia(printLaporan.tanggal)}`
             : undefined
         }
+        canEditContent={isAdmin}
         onClose={() => setPrintLaporan(null)}
       >
         {printLaporan && <LaporanLemburPrint laporan={printLaporan} kepalaBps={kepalaBps} />}

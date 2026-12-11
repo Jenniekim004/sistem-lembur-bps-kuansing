@@ -191,19 +191,57 @@ export function formatGolonganSptpl(golongan: string, kategori: StatusKepegawaia
 }
 
 /**
+ * Return the active 4-digit year from an ISO date ("YYYY-MM-DD") or today's local clock.
+ */
+export function getActiveYear(isoDate?: string | null): string {
+  const dt = isoDate ? parseIsoDateLocal(isoDate) : new Date()
+  return String((dt ?? new Date()).getFullYear())
+}
+
+/**
+ * Dynamic default SPKL letter number using active/current year (e.g. B.009/BPS/14010/SPKL/2026 -> .../2027).
+ */
+export function getDefaultSpklNomor(isoDate?: string | null): string {
+  return `B.009/BPS/14010/SPKL/${getActiveYear(isoDate)}`
+}
+
+/**
+ * Dynamic default SPTPL letter number using active/current year (PNS vs PPPK).
+ */
+export function getDefaultSptplNomor(
+  kategori: StatusKepegawaian,
+  isoDate?: string | null
+): string {
+  const year = getActiveYear(isoDate)
+  return kategori === 'PPPK'
+    ? `B.057.A/ BPS/14010/SPTPL/${year}`
+    : `B.057/ BPS/14010/SPTPL/${year}`
+}
+
+/**
+ * Automatically keep trailing "/YYYY" year suffix in a letter number synced with the active date's year,
+ * preserving whatever sequence number the Admin typed (e.g. "B.012/BPS/14010/SPKL/2026" -> ".../2027").
+ */
+export function syncNomorSuratYear(nomor: string, isoDate?: string | null): string {
+  const trimmed = nomor.trim()
+  if (!trimmed) return trimmed
+  const year = getActiveYear(isoDate)
+  return trimmed.replace(/\/\d{4}$/, `/${year}`)
+}
+
+/**
  * Smart helper to toggle ".A" suffix on SPTPL Nomor Surat when switching PNS <-> PPPK,
  * preserving whatever sequence number & year the Admin has already edited.
  * Example: "B.057/ BPS/14010/SPTPL/2026" <-> "B.057.A/ BPS/14010/SPTPL/2026"
  */
 export function adaptSptplNomorKategori(
   current: string,
-  targetKategori: StatusKepegawaian
+  targetKategori: StatusKepegawaian,
+  isoDate?: string | null
 ): string {
   const trimmed = current.trim()
   if (!trimmed) {
-    return targetKategori === 'PPPK'
-      ? 'B.057.A/ BPS/14010/SPTPL/2026'
-      : 'B.057/ BPS/14010/SPTPL/2026'
+    return getDefaultSptplNomor(targetKategori, isoDate)
   }
   const slashIdx = trimmed.indexOf('/')
   if (slashIdx === -1) return trimmed
@@ -339,17 +377,16 @@ export function formatHariSlashTanggal(isoDate: string | null | undefined): stri
 }
 
 /**
- * Exact SPKL month/year phrase: "September Tahun 2026"
+ * Exact SPKL month/year phrase: "Desember Tahun 2026" (defaults dynamically to today's month & year).
  */
 export function formatBulanTahunSpkl(isoDate: string | null | undefined): string {
-  const dt = isoDate ? parseIsoDateLocal(isoDate) : new Date()
-  if (!dt) return '2026'
+  const dt = (isoDate ? parseIsoDateLocal(isoDate) : null) ?? new Date()
   return `${BULAN_ID[dt.getMonth()]} Tahun ${dt.getFullYear()}`
 }
 
 export function getTahunFromIso(isoDate: string | null | undefined): string {
-  const dt = isoDate ? parseIsoDateLocal(isoDate) : new Date()
-  return dt ? String(dt.getFullYear()) : String(new Date().getFullYear())
+  const dt = (isoDate ? parseIsoDateLocal(isoDate) : null) ?? new Date()
+  return String(dt.getFullYear())
 }
 
 /**
