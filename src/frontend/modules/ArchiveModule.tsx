@@ -16,6 +16,7 @@ import { downloadLaporanLemburExcel } from '@backend/exporters/excelExport'
 import {
   formatHariTanggalIndonesia,
   formatHoursLabel,
+  formatUraianRingkasSptpl,
 } from '@backend/services/overtime'
 import { repository } from '@backend/services/repository'
 import { ConfirmDialog } from '@frontend/components/Common/ConfirmDialog'
@@ -417,12 +418,25 @@ export function ArchiveModule({
                           </div>
                         </td>
                         <td className="max-w-md px-4 py-3.5 align-top">
-                          <p className="line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
-                            {item.uraian_kegiatan || '—'}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
+                              {formatUraianRingkasSptpl(item.uraian_kegiatan) || '—'}
+                            </p>
+                          </div>
+                          {item.rincian_kegiatan && item.rincian_kegiatan.length > 0 && (
+                            <span
+                              className="mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                              style={{
+                                backgroundColor: 'var(--bps-blue-soft)',
+                                color: 'var(--bps-blue)',
+                              }}
+                            >
+                              {item.rincian_kegiatan.length} Rincian Slot Jam
+                            </span>
+                          )}
                           {item.output_dicapai && (
                             <p className="mt-1 line-clamp-1 text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                              <strong>Output:</strong> {item.output_dicapai}
+                              <strong>Output:</strong> {formatUraianRingkasSptpl(item.output_dicapai)}
                             </p>
                           )}
                           <p className="font-mono-tabular mt-1 text-[11px]" style={{ color: 'var(--ink-tertiary)' }}>
@@ -552,8 +566,19 @@ export function ArchiveModule({
                   </div>
 
                   <p className="mt-2.5 text-xs leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
-                    {item.uraian_kegiatan || 'Belum ada uraian kegiatan.'}
+                    {formatUraianRingkasSptpl(item.uraian_kegiatan) || 'Belum ada uraian kegiatan.'}
                   </p>
+                  {item.rincian_kegiatan && item.rincian_kegiatan.length > 0 && (
+                    <span
+                      className="mt-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--bps-blue-soft)',
+                        color: 'var(--bps-blue)',
+                      }}
+                    >
+                      {item.rincian_kegiatan.length} Rincian Slot Jam
+                    </span>
+                  )}
 
                   <div
                     className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3"

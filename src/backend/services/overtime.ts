@@ -3,7 +3,12 @@ import {
   BREAK_START_MINUTES,
   MAX_OVERTIME_MINUTES,
 } from '@shared/constants'
-import type { LaporanLembur, OvertimeCalculation, StatusKepegawaian } from '@shared/types'
+import type {
+  LaporanKegiatanSlot,
+  LaporanLembur,
+  OvertimeCalculation,
+  StatusKepegawaian,
+} from '@shared/types'
 
 const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 const BULAN_ID = [
@@ -270,11 +275,335 @@ export interface LaporanActivityRow {
   isIshoma?: boolean
 }
 
+const SLOT_LINE_REGEX = /^\[(\d{2})[.:](\d{2})\s*[-–]\s*(\d{2})[.:](\d{2})\]\s*(.*)$/
+
+export function minutesToHHMM(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMinutes)))
+  const h = Math.floor(clamped / 60)
+  const m = clamped % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
 /**
- * Splits a morning-to-afternoon overtime entry into Session 1, ISHOMA (12.00 - 13.00), and Session 2
- * matching the official BPS Laporan Hasil Lembur Excel format!
+ * Compute effective working minutes for a single activity slot, excluding 12:00–13:00 break if crossed.
+ */
+export function calculateSlotEffectiveMinutes(jamMulai: string, jamSelesai: string): number {
+  const s = parseTimeToMinutes(jamMulai)
+  const e = parseTimeToMinutes(jamSelesai)
+  if (s === null || e === null || e <= s) return 0
+  let raw = e - s
+  if (s < BREAK_START_MINUTES && e > BREAK_START_MINUTES) {
+    const overlapStart = Math.max(s, BREAK_START_MINUTES)
+    const overlapEnd = Math.min(e, BREAK_END_MINUTES)
+    raw -= Math.max(0, overlapEnd - overlapStart)
+  }
+  return Math.max(0, raw)
+}
+
+/**
+ * Encode hourly/per-slot activity entries into clean human-readable multi-line text
+ * stored directly inside existing `uraian_kegiatan` & `output_dicapai` columns (zero DB migration!).
+ */
+export function serializeKegiatanSlots(slots: LaporanKegiatanSlot[]): {
+  uraian_kegiatan: string
+  output_dicapai: string
+} {
+  const valid = slots.filter(
+    (s) => s.jam_mulai && s.jam_selesai && (s.uraian.trim() || s.output.trim())
+  )
+  const cleanLine = (str: string) => str.replace(/\r?\n+/g, ' ').trim()
+
+  const uraianLines = valid.map(
+    (s) =>
+      `[${formatTimeDot(s.jam_mulai)}-${formatTimeDot(s.jam_selesai)}] ${cleanLine(s.uraian) || '—'}`
+  )
+  const outputLines = valid.map(
+    (s) =>
+      `[${formatTimeDot(s.jam_mulai)}-${formatTimeDot(s.jam_selesai)}] ${cleanLine(s.output) || '—'}`
+  )
+
+  return {
+    uraian_kegiatan: uraianLines.join('\n'),
+    output_dicapai: outputLines.join('\n'),
+  }
+}
+
+/**
+ * Parse structured "[HH.MM-HH.MM] ..." lines back into editable per-hour slots.
+ * Returns [] for classic single-summary reports (100% backwards-compatible).
+ */
+export function parseKegiatanSlots(
+  uraianKegiatan: string | null | undefined,
+  outputDicapai: string | null | undefined
+): LaporanKegiatanSlot[] {
+  const uraianLines = (uraianKegiatan ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  if (uraianLines.length === 0) return []
+
+  const parsedUraian = uraianLines
+    .map((line) => {
+      const m = line.match(SLOT_LINE_REGEX)
+      if (!m) return null
+      return {
+        jam_mulai: `${m[1]}:${m[2]}`,
+        jam_selesai: `${m[3]}:${m[4]}`,
+        text: m[5].trim(),
+      }
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+
+  // Only treat as multi-slot report if all non-empty lines follow the [HH.MM-HH.MM] structure
+  if (parsedUraian.length === 0 || parsedUraian.length !== uraianLines.length) {
+    return []
+  }
+
+  const outputLines = (outputDicapai ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+
+  const parsedOutput = outputLines.map((line) => {
+    const m = line.match(SLOT_LINE_REGEX)
+    if (!m) return { key: '', text: line }
+    return {
+      key: `${m[1]}:${m[2]}-${m[3]}:${m[4]}`,
+      text: m[5].trim(),
+    }
+  })
+
+  return parsedUraian.map((u, idx) => {
+    const key = `${u.jam_mulai}-${u.jam_selesai}`
+    const matchedOut =
+      parsedOutput[idx]?.key === key
+        ? parsedOutput[idx].text
+        : parsedOutput.find((o) => o.key === key)?.text ??
+          parsedOutput[idx]?.text ??
+          (outputDicapai ?? '').trim()
+
+    return {
+      id: `slot-${idx + 1}-${u.jam_mulai}`,
+      jam_mulai: u.jam_mulai,
+      jam_selesai: u.jam_selesai,
+      uraian: u.text === '—' ? '' : u.text,
+      output: matchedOut === '—' ? '' : matchedOut,
+    }
+  })
+}
+
+/**
+ * Produce clean formal summary text for SPTPL & Archive cards by stripping "[HH.MM-HH.MM] " prefixes.
+ */
+export function formatUraianRingkasSptpl(text: string | null | undefined): string {
+  const raw = (text ?? '').trim()
+  if (!raw) return ''
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+
+  const extracted: string[] = []
+  const seen = new Set<string>()
+  let matchedAny = false
+
+  for (const line of lines) {
+    const m = line.match(SLOT_LINE_REGEX)
+    if (m) {
+      matchedAny = true
+      const body = m[5].trim()
+      if (body && body !== '—') {
+        const key = body.toLowerCase()
+        if (!seen.has(key)) {
+          seen.add(key)
+          extracted.push(body)
+        }
+      }
+    } else if (line) {
+      extracted.push(line)
+    }
+  }
+
+  if (!matchedAny) return raw
+  return extracted.join('; ') || raw
+}
+
+/**
+ * Automatically split a Jam Datang -> Jam Pulang range into clean hourly slots
+ * (automatically skipping 12:00 - 13:00 ISHOMA for morning-to-afternoon overtime).
+ */
+export function generateHourlySlotsFromRange(
+  jamDatang: string,
+  jamPulang: string
+): LaporanKegiatanSlot[] {
+  const startMin = parseTimeToMinutes(jamDatang)
+  const endMin = parseTimeToMinutes(jamPulang)
+
+  if (startMin === null) {
+    return [
+      { id: 'slot-1', jam_mulai: '09:00', jam_selesai: '10:00', uraian: '', output: '' },
+    ]
+  }
+
+  if (endMin === null || endMin <= startMin) {
+    const nextEnd =
+      startMin < BREAK_START_MINUTES
+        ? Math.min(startMin + 60, BREAK_START_MINUTES)
+        : Math.min(startMin + 60, 23 * 60)
+    return [
+      {
+        id: `slot-${Date.now()}-1`,
+        jam_mulai: minutesToHHMM(startMin),
+        jam_selesai: minutesToHHMM(Math.max(startMin + 30, nextEnd)),
+        uraian: '',
+        output: '',
+      },
+    ]
+  }
+
+  const splitSegment = (segStart: number, segEnd: number): Array<[number, number]> => {
+    if (segEnd <= segStart) return []
+    const chunks: Array<[number, number]> = []
+    let cursor = segStart
+
+    while (cursor < segEnd) {
+      const nextWholeHour = (Math.floor(cursor / 60) + 1) * 60
+      let next = Math.min(nextWholeHour, segEnd)
+      // If initial partial minute to next hour is tiny (< 25m) and there is more room, merge into next hour
+      if (chunks.length === 0 && next - cursor < 25 && next < segEnd) {
+        next = Math.min(next + 60, segEnd)
+      }
+      // If remaining tail after `next` is tiny (< 20m), fold tail into this slot
+      if (segEnd - next > 0 && segEnd - next < 20) {
+        next = segEnd
+      }
+      chunks.push([cursor, next])
+      cursor = next
+    }
+    return chunks
+  }
+
+  const ranges: Array<[number, number]> = []
+  if (startMin < BREAK_START_MINUTES && endMin > BREAK_END_MINUTES) {
+    ranges.push(...splitSegment(startMin, BREAK_START_MINUTES))
+    ranges.push(...splitSegment(BREAK_END_MINUTES, endMin))
+  } else if (startMin < BREAK_START_MINUTES && endMin > BREAK_START_MINUTES) {
+    ranges.push(...splitSegment(startMin, BREAK_START_MINUTES))
+  } else {
+    ranges.push(...splitSegment(startMin, endMin))
+  }
+
+  return ranges.map(([s, e], idx) => ({
+    id: `slot-${idx + 1}-${s}-${e}`,
+    jam_mulai: minutesToHHMM(s),
+    jam_selesai: minutesToHHMM(e),
+    uraian: '',
+    output: '',
+  }))
+}
+
+/**
+ * Build Section B rows for BOTH Excel (.xlsx) and PDF A4 Print:
+ * - If per-hour `rincian_kegiatan` slots exist, renders each custom time slot as its own row
+ *   and automatically inserts the italic `12.00 - 13.00 | ISHOMA` break row when crossing noon!
+ * - Otherwise falls back to the classic morning / ISHOMA / afternoon split.
  */
 export function buildLaporanActivityRows(laporan: LaporanLembur): LaporanActivityRow[] {
+  const customSlots =
+    laporan.rincian_kegiatan && laporan.rincian_kegiatan.length > 0
+      ? laporan.rincian_kegiatan
+      : parseKegiatanSlots(laporan.uraian_kegiatan, laporan.output_dicapai)
+
+  if (customSlots.length > 0) {
+    const sortedSlots = [...customSlots].sort((a, b) => {
+      const ma = parseTimeToMinutes(a.jam_mulai) ?? 0
+      const mb = parseTimeToMinutes(b.jam_mulai) ?? 0
+      return ma - mb
+    })
+
+    // Expand any single slot that directly spans across 12:00 - 13:00 into pre/post segments
+    const normalizedSegments: Array<{
+      startMin: number
+      endMin: number
+      uraian: string
+      output: string
+    }> = []
+
+    for (const slot of sortedSlots) {
+      const sMin = parseTimeToMinutes(slot.jam_mulai)
+      const eMin = parseTimeToMinutes(slot.jam_selesai)
+      if (sMin === null || eMin === null || eMin <= sMin) continue
+
+      if (sMin < BREAK_START_MINUTES && eMin > BREAK_END_MINUTES) {
+        normalizedSegments.push({
+          startMin: sMin,
+          endMin: BREAK_START_MINUTES,
+          uraian: slot.uraian || '—',
+          output: slot.output || '—',
+        })
+        normalizedSegments.push({
+          startMin: BREAK_END_MINUTES,
+          endMin: eMin,
+          uraian: slot.uraian || '—',
+          output: slot.output || '—',
+        })
+      } else {
+        normalizedSegments.push({
+          startMin: sMin,
+          endMin: eMin,
+          uraian: slot.uraian || '—',
+          output: slot.output || '—',
+        })
+      }
+    }
+
+    if (normalizedSegments.length > 0) {
+      const totalRawHours = normalizedSegments.reduce(
+        (acc, seg) => acc + Math.max(0, seg.endMin - seg.startMin) / 60,
+        0
+      )
+      // Respect the 8-hour cap proportionally only if raw sum exceeds recognized laporan.jumlah_jam
+      const capRatio =
+        totalRawHours > 0 && laporan.jumlah_jam > 0 && totalRawHours > laporan.jumlah_jam + 0.05
+          ? laporan.jumlah_jam / totalRawHours
+          : 1
+
+      const rows: LaporanActivityRow[] = []
+      let ishomaInserted = false
+
+      for (let i = 0; i < normalizedSegments.length; i++) {
+        const seg = normalizedSegments[i]
+        const prev = i > 0 ? normalizedSegments[i - 1] : null
+
+        if (
+          !ishomaInserted &&
+          prev &&
+          prev.endMin <= BREAK_START_MINUTES &&
+          seg.startMin >= BREAK_END_MINUTES
+        ) {
+          rows.push({
+            waktu: '12.00 - 13.00',
+            uraian: 'ISHOMA',
+            output: '',
+            keterangan: '',
+            isIshoma: true,
+          })
+          ishomaInserted = true
+        }
+
+        const segHours = Math.round(((seg.endMin - seg.startMin) / 60) * capRatio * 10) / 10
+        rows.push({
+          waktu: `${formatTimeDot(minutesToHHMM(seg.startMin))} - ${formatTimeDot(minutesToHHMM(seg.endMin))}`,
+          uraian: seg.uraian,
+          output: seg.output,
+          keterangan: formatHoursExcelStyle(segHours),
+        })
+      }
+
+      return rows
+    }
+  }
+
   const startMin = parseTimeToMinutes(laporan.jam_datang)
   const endMin = parseTimeToMinutes(laporan.jam_pulang)
 

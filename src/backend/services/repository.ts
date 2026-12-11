@@ -6,6 +6,7 @@ import {
   INITIAL_DEMO_SPTPL,
 } from '@backend/data/demoData'
 import { isSupabaseConfigured, supabase } from '@backend/config/supabase'
+import { parseKegiatanSlots } from '@backend/services/overtime'
 import {
   buildOtpAuthUri,
   generateQrDataUrl,
@@ -266,6 +267,8 @@ function normalizeLaporan(row: Record<string, unknown>): LaporanLembur {
       ? Number(row.potongan_istirahat_menit) || 0
       : Math.round((Number(row.potongan_istirahat_jam ?? 0) || 0) * 60)
   const uraian = String(row.uraian_kegiatan ?? '')
+  const output = String(row.output_dicapai ?? '')
+  const parsedSlots = parseKegiatanSlots(uraian, output)
   const fotos = safeJsonArray<string>(row.foto_dokumentasi ?? row.foto_urls).filter(Boolean)
 
   const inferredStatus: 'berlangsung' | 'selesai' =
@@ -293,7 +296,8 @@ function normalizeLaporan(row: Record<string, unknown>): LaporanLembur {
     jumlah_jam: jumlahJam,
     kode_akun: String(row.kode_akun ?? BPS_INFO.defaultKodeAkun),
     uraian_kegiatan: uraian,
-    output_dicapai: String(row.output_dicapai ?? ''),
+    output_dicapai: output,
+    rincian_kegiatan: parsedSlots.length > 0 ? parsedSlots : undefined,
     foto_urls: fotos,
     status: inferredStatus,
     created_at: String(row.created_at ?? new Date().toISOString()),

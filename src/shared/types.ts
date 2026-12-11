@@ -60,6 +60,14 @@ export interface PermintaanLembur {
   updated_at?: string
 }
 
+export interface LaporanKegiatanSlot {
+  id: string
+  jam_mulai: string
+  jam_selesai: string
+  uraian: string
+  output: string
+}
+
 export interface LaporanLembur {
   id: string
   pegawai_id: string
@@ -77,6 +85,7 @@ export interface LaporanLembur {
   kode_akun: string
   uraian_kegiatan: string
   output_dicapai: string
+  rincian_kegiatan?: LaporanKegiatanSlot[]
   foto_urls: string[]
   status: LaporanStatus
   created_at: string

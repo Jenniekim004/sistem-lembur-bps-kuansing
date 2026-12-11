@@ -17,6 +17,7 @@ import {
   formatHariTanggalIndonesia,
   formatHoursLabel,
   formatTanggalIndonesia,
+  formatUraianRingkasSptpl,
   getDefaultSptplNomor,
   getHariIndonesia,
   getRecentWeekendIsoDate,
@@ -114,7 +115,7 @@ export function SptplModule({
         golongan: l.golongan,
         jabatan: l.jabatan,
         jumlah_jam: Number(l.jumlah_jam),
-        uraian_pekerjaan: l.uraian_kegiatan,
+        uraian_pekerjaan: formatUraianRingkasSptpl(l.uraian_kegiatan),
         jam_datang: l.jam_datang,
         jam_pulang: l.jam_pulang,
       }))
@@ -259,7 +260,7 @@ export function SptplModule({
         golongan: l.golongan,
         jabatan: l.jabatan,
         jumlah_jam: Number(l.jumlah_jam),
-        uraian_pekerjaan: l.uraian_kegiatan,
+        uraian_pekerjaan: formatUraianRingkasSptpl(l.uraian_kegiatan),
         jam_datang: l.jam_datang,
         jam_pulang: l.jam_pulang,
       }))

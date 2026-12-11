@@ -5,9 +5,12 @@ import {
   Camera,
   CheckCircle2,
   Clock,
+  Coffee,
   FileSpreadsheet,
+  ListChecks,
   LogIn,
   LogOut,
+  Plus,
   Printer,
   ShieldCheck,
   Trash2,
@@ -19,26 +22,39 @@ import {
 } from 'lucide-react'
 import {
   BPS_INFO,
+  BREAK_END_MINUTES,
+  BREAK_START_MINUTES,
   MAX_OVERTIME_HOURS,
   MIN_DOCUMENTATION_PHOTOS,
 } from '@shared/constants'
 import { downloadLaporanLemburExcel } from '@backend/exporters/excelExport'
 import {
   calculateOvertime,
+  calculateSlotEffectiveMinutes,
   formatHariTanggalIndonesia,
+  formatHoursExcelStyle,
   formatMinutesShort,
+  generateHourlySlotsFromRange,
   getCurrentTimeHHMM,
   getCurrentTimeHHMMSS,
   getTodayIsoDate,
   isWeekendDate,
+  minutesToHHMM,
   normalizeNip,
+  parseTimeToMinutes,
+  serializeKegiatanSlots,
 } from '@backend/services/overtime'
 import { repository } from '@backend/services/repository'
 import { KepegawaianBadge, LaporanStatusBadge } from '@frontend/components/Common/StatusBadge'
 import { GlassSelect, type GlassSelectOption } from '@frontend/components/Common/GlassSelect'
 import { PrintModal } from '@frontend/components/Common/PrintModal'
 import { LaporanLemburPrint } from '@frontend/components/PrintTemplates/LaporanLemburPrint'
-import type { KepalaBpsInfo, LaporanLembur, Pegawai } from '@shared/types'
+import type {
+  KepalaBpsInfo,
+  LaporanKegiatanSlot,
+  LaporanLembur,
+  Pegawai,
+} from '@shared/types'
 
 const VERIFIED_PEGAWAI_KEY = 'bps_lembur_verified_pegawai_id'
 
@@ -85,6 +101,10 @@ export function AttendanceModule({
   const [jamPulang, setJamPulang] = useState<string>('')
   const [showManualTime, setShowManualTime] = useState(false)
   const [kodeAkun, setKodeAkun] = useState<string>(BPS_INFO.defaultKodeAkun)
+  const [activityMode, setActivityMode] = useState<'per_jam' | 'ringkas'>('per_jam')
+  const [kegiatanSlots, setKegiatanSlots] = useState<LaporanKegiatanSlot[]>([
+    { id: 'slot-init-1', jam_mulai: '09:00', jam_selesai: '10:00', uraian: '', output: '' },
+  ])
   const [uraianKegiatan, setUraianKegiatan] = useState('')
   const [outputDicapai, setOutputDicapai] = useState('')
   const [fotoUrls, setFotoUrls] = useState<string[]>([])
@@ -152,8 +172,13 @@ export function AttendanceModule({
       setJamDatang(existing.jam_datang)
       setJamPulang(existing.jam_pulang ?? '')
       setKodeAkun(existing.kode_akun || BPS_INFO.defaultKodeAkun)
-      setUraianKegiatan(existing.uraian_kegiatan || '')
-      setOutputDicapai(existing.output_dicapai || '')
+      if (existing.rincian_kegiatan && existing.rincian_kegiatan.length > 0) {
+        setActivityMode('per_jam')
+        setKegiatanSlots(existing.rincian_kegiatan)
+      } else {
+        setUraianKegiatan(existing.uraian_kegiatan || '')
+        setOutputDicapai(existing.output_dicapai || '')
+      }
       setFotoUrls(existing.foto_urls || [])
     } else if (activeLaporanId) {
       // Switching dates when no open record exists for that date
@@ -164,6 +189,9 @@ export function AttendanceModule({
         setJamPulang('')
         setUraianKegiatan('')
         setOutputDicapai('')
+        setKegiatanSlots([
+          { id: 'slot-reset-1', jam_mulai: '09:00', jam_selesai: '10:00', uraian: '', output: '' },
+        ])
         setFotoUrls([])
       }
     }
@@ -402,12 +430,100 @@ export function AttendanceModule({
     setFotoUrls((prev) => prev.filter((_, i) => i !== index))
   }
 
+  const handleUpdateSlot = (id: string, patch: Partial<LaporanKegiatanSlot>) => {
+    setKegiatanSlots((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
+  }
+
+  const handleAddSlot = () => {
+    setKegiatanSlots((prev) => {
+      const last = prev[prev.length - 1]
+      const lastEndMin = parseTimeToMinutes(last?.jam_selesai)
+      const datangMin = parseTimeToMinutes(jamDatang)
+      const pulangMin = parseTimeToMinutes(jamPulang)
+
+      let nextStart = lastEndMin ?? datangMin ?? 9 * 60
+      // Automatically jump past ISHOMA 12:00 - 13:00
+      if (nextStart >= BREAK_START_MINUTES && nextStart < BREAK_END_MINUTES) {
+        nextStart = BREAK_END_MINUTES
+      }
+      let nextEnd = nextStart + 60
+      if (nextStart < BREAK_START_MINUTES && nextEnd > BREAK_START_MINUTES) {
+        nextEnd = BREAK_START_MINUTES
+      }
+      if (pulangMin !== null && pulangMin > nextStart && nextEnd > pulangMin) {
+        nextEnd = pulangMin
+      }
+      nextEnd = Math.min(23 * 60 + 59, Math.max(nextStart + 30, nextEnd))
+
+      return [
+        ...prev,
+        {
+          id: `slot-${Date.now()}-${prev.length + 1}`,
+          jam_mulai: minutesToHHMM(nextStart),
+          jam_selesai: minutesToHHMM(nextEnd),
+          uraian: '',
+          output: '',
+        },
+      ]
+    })
+  }
+
+  const handleRemoveSlot = (id: string) => {
+    setKegiatanSlots((prev) => (prev.length <= 1 ? prev : prev.filter((s) => s.id !== id)))
+  }
+
+  const handleAutoSplitHourly = () => {
+    if (!jamDatang) {
+      onNotify(
+        'info',
+        'Catat Jam Datang Dulu',
+        'Klik Absen Datang (atau isi jam manual) supaya slot jam bisa dibagi otomatis.'
+      )
+      return
+    }
+    const generated = generateHourlySlotsFromRange(jamDatang, jamPulang)
+    setKegiatanSlots((prev) =>
+      generated.map((slot, idx) => {
+        const existing =
+          prev.find((p) => p.jam_mulai === slot.jam_mulai && p.jam_selesai === slot.jam_selesai) ??
+          prev[idx]
+        return {
+          ...slot,
+          uraian: existing?.uraian ?? '',
+          output: existing?.output ?? '',
+        }
+      })
+    )
+    onNotify(
+      'success',
+      `${generated.length} Slot Jam Dibuat Otomatis`,
+      jamPulang
+        ? `Rentang ${jamDatang} – ${jamPulang} (otomatis melewati ISHOMA 12:00–13:00 bila melewati siang).`
+        : `Slot awal dimulai dari ${jamDatang}. Anda bisa menambah slot jam berikutnya kapan saja.`
+    )
+  }
+
+  const validFilledSlots = useMemo(
+    () =>
+      kegiatanSlots.filter(
+        (s) =>
+          calculateSlotEffectiveMinutes(s.jam_mulai, s.jam_selesai) > 0 &&
+          s.uraian.trim().length > 0 &&
+          s.output.trim().length > 0
+      ),
+    [kegiatanSlots]
+  )
+
+  const hasValidActivityContent =
+    activityMode === 'per_jam'
+      ? validFilledSlots.length > 0
+      : uraianKegiatan.trim().length > 0 && outputDicapai.trim().length > 0
+
   const canSubmitReport =
     Boolean(verifiedPegawai) &&
     calculation.isValid &&
     kodeAkun.trim().length > 0 &&
-    uraianKegiatan.trim().length > 0 &&
-    outputDicapai.trim().length > 0 &&
+    hasValidActivityContent &&
     fotoUrls.length >= MIN_DOCUMENTATION_PHOTOS &&
     !saving &&
     !uploadingPhoto
@@ -416,6 +532,14 @@ export function AttendanceModule({
     if (!verifiedPegawai || !canSubmitReport) return
     setSaving(true)
     try {
+      const serialized =
+        activityMode === 'per_jam'
+          ? serializeKegiatanSlots(validFilledSlots)
+          : {
+              uraian_kegiatan: uraianKegiatan.trim(),
+              output_dicapai: outputDicapai.trim(),
+            }
+
       const payload = {
         pegawai_id: verifiedPegawai.id,
         nama_pegawai: verifiedPegawai.nama,
@@ -430,8 +554,9 @@ export function AttendanceModule({
         durasi_menit: calculation.finalMinutes,
         jumlah_jam: calculation.finalHours,
         kode_akun: kodeAkun.trim(),
-        uraian_kegiatan: uraianKegiatan.trim(),
-        output_dicapai: outputDicapai.trim(),
+        uraian_kegiatan: serialized.uraian_kegiatan,
+        output_dicapai: serialized.output_dicapai,
+        rincian_kegiatan: activityMode === 'per_jam' ? validFilledSlots : undefined,
         foto_urls: fotoUrls,
         status: 'selesai' as const,
       }
@@ -446,6 +571,9 @@ export function AttendanceModule({
       setJamPulang('')
       setUraianKegiatan('')
       setOutputDicapai('')
+      setKegiatanSlots([
+        { id: `slot-new-${Date.now()}`, jam_mulai: '09:00', jam_selesai: '10:00', uraian: '', output: '' },
+      ])
       setFotoUrls([])
       setShowManualTime(false)
       await onRefresh()
@@ -453,7 +581,9 @@ export function AttendanceModule({
       onNotify(
         'success',
         'Laporan Hasil Lembur Tersimpan',
-        `Durasi ${calculation.formattedDuration} telah masuk ke Arsip Laporan Lembur.`
+        activityMode === 'per_jam'
+          ? `Durasi ${calculation.formattedDuration} (${validFilledSlots.length} slot kegiatan per jam) siap diekspor ke Excel & PDF.`
+          : `Durasi ${calculation.formattedDuration} telah masuk ke Arsip Laporan Lembur.`
       )
     } catch (err) {
       onNotify(
@@ -1058,40 +1188,313 @@ export function AttendanceModule({
                 />
               </div>
 
+              {/* Mode Switcher: Rincian Per Jam vs Ringkasan Umum */}
               <div>
-                <label
-                  htmlFor="uraian-kegiatan"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wide"
-                  style={{ color: 'var(--ink-secondary)' }}
-                >
-                  Uraian Kegiatan Lembur
-                </label>
-                <textarea
-                  id="uraian-kegiatan"
-                  rows={4}
-                  value={uraianKegiatan}
-                  onChange={(e) => setUraianKegiatan(e.target.value)}
-                  placeholder="Contoh: Melakukan pengolahan, validasi anomali, dan penyusunan tabel publikasi Kabupaten Kuantan Singingi Dalam Angka."
-                  className="input-hig min-h-[104px] resize-y"
-                />
-              </div>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className="text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    Uraian Kegiatan &amp; Output
+                  </span>
+                  <div
+                    className="inline-flex rounded-xl p-0.5"
+                    style={{
+                      backgroundColor: 'var(--surface-secondary)',
+                      border: '1px solid var(--separator)',
+                    }}
+                    role="tablist"
+                    aria-label="Mode pengisian kegiatan lembur"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activityMode === 'per_jam'}
+                      onClick={() => setActivityMode('per_jam')}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all"
+                      style={{
+                        backgroundColor:
+                          activityMode === 'per_jam' ? 'var(--surface-solid)' : 'transparent',
+                        color:
+                          activityMode === 'per_jam' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
+                        boxShadow:
+                          activityMode === 'per_jam'
+                            ? '0 1px 4px rgba(18, 42, 76, 0.10)'
+                            : 'none',
+                      }}
+                    >
+                      <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Rincian Per Jam</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activityMode === 'ringkas'}
+                      onClick={() => setActivityMode('ringkas')}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all"
+                      style={{
+                        backgroundColor:
+                          activityMode === 'ringkas' ? 'var(--surface-solid)' : 'transparent',
+                        color:
+                          activityMode === 'ringkas' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
+                        boxShadow:
+                          activityMode === 'ringkas'
+                            ? '0 1px 4px rgba(18, 42, 76, 0.10)'
+                            : 'none',
+                      }}
+                    >
+                      <span>Ringkasan Umum</span>
+                    </button>
+                  </div>
+                </div>
 
-              <div>
-                <label
-                  htmlFor="output-dicapai"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wide"
-                  style={{ color: 'var(--ink-secondary)' }}
-                >
-                  Output yang Dicapai
-                </label>
-                <textarea
-                  id="output-dicapai"
-                  rows={3}
-                  value={outputDicapai}
-                  onChange={(e) => setOutputDicapai(e.target.value)}
-                  placeholder="Contoh: 12 bab tabel statistik tervalidasi 100% dan siap cetak/unggah."
-                  className="input-hig min-h-[84px] resize-y"
-                />
+                {activityMode === 'per_jam' ? (
+                  <div
+                    className="space-y-3 rounded-2xl p-3.5"
+                    style={{
+                      backgroundColor: 'var(--surface-secondary)',
+                      border: '1px solid var(--separator)',
+                    }}
+                  >
+                    {/* Action Bar: Auto-Split Hourly + Add Slot */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                        Atur jam dan deskripsi tiap kegiatan — otomatis menjadi baris tabel rapi di{' '}
+                        <strong>Excel (.xlsx)</strong> &amp; <strong>PDF</strong>.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleAutoSplitHourly}
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all hover:scale-[1.02] active:scale-[0.97]"
+                          style={{
+                            backgroundColor: 'var(--bps-blue-soft)',
+                            color: 'var(--bps-blue)',
+                            border: '1px solid rgba(45, 110, 196, 0.25)',
+                          }}
+                          title="Otomatis buat slot 1 jam per baris mengikuti Jam Datang & Jam Pulang"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Bagi Otomatis Per Jam</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleAddSlot}
+                          className="btn-secondary !min-h-[34px] !rounded-xl !px-3 !py-1.5 !text-xs"
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Tambah Jam</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Slot Cards List */}
+                    <div className="space-y-2.5">
+                      {kegiatanSlots.map((slot, idx) => {
+                        const prevSlot = idx > 0 ? kegiatanSlots[idx - 1] : null
+                        const prevEndMin = parseTimeToMinutes(prevSlot?.jam_selesai)
+                        const curStartMin = parseTimeToMinutes(slot.jam_mulai)
+                        const showIshomaDivider =
+                          prevEndMin !== null &&
+                          curStartMin !== null &&
+                          prevEndMin <= BREAK_START_MINUTES &&
+                          curStartMin >= BREAK_END_MINUTES
+
+                        const effMin = calculateSlotEffectiveMinutes(
+                          slot.jam_mulai,
+                          slot.jam_selesai
+                        )
+                        const effHours = Math.round((effMin / 60) * 10) / 10
+
+                        return (
+                          <div key={slot.id} className="space-y-2.5">
+                            {showIshomaDivider && (
+                              <div
+                                className="flex items-center justify-center gap-2 rounded-xl px-3 py-1.5 text-xs font-medium italic"
+                                style={{
+                                  backgroundColor: 'var(--bps-orange-soft)',
+                                  color: 'var(--bps-orange)',
+                                }}
+                              >
+                                <Coffee className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>
+                                  12.00 – 13.00 • ISHOMA (otomatis tercetak di Excel &amp; PDF)
+                                </span>
+                              </div>
+                            )}
+
+                            <div className="pegawai-row-card space-y-3 rounded-2xl p-3.5">
+                              {/* Top bar: Slot number, Time pickers, Duration badge, Delete */}
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className="inline-flex h-6 min-w-6 items-center justify-center rounded-lg px-2 text-[11px] font-bold"
+                                    style={{
+                                      backgroundColor: 'var(--bps-blue-soft)',
+                                      color: 'var(--bps-blue)',
+                                    }}
+                                  >
+                                    #{idx + 1}
+                                  </span>
+
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      type="time"
+                                      value={slot.jam_mulai}
+                                      onChange={(e) =>
+                                        handleUpdateSlot(slot.id, { jam_mulai: e.target.value })
+                                      }
+                                      aria-label={`Jam mulai kegiatan ${idx + 1}`}
+                                      className="input-hig font-mono-tabular !min-h-[34px] !w-[104px] !rounded-xl !px-2.5 !py-1 !text-xs font-semibold"
+                                    />
+                                    <span
+                                      className="text-xs font-semibold"
+                                      style={{ color: 'var(--ink-tertiary)' }}
+                                    >
+                                      –
+                                    </span>
+                                    <input
+                                      type="time"
+                                      value={slot.jam_selesai}
+                                      onChange={(e) =>
+                                        handleUpdateSlot(slot.id, { jam_selesai: e.target.value })
+                                      }
+                                      aria-label={`Jam selesai kegiatan ${idx + 1}`}
+                                      className="input-hig font-mono-tabular !min-h-[34px] !w-[104px] !rounded-xl !px-2.5 !py-1 !text-xs font-semibold"
+                                    />
+                                  </div>
+
+                                  <span
+                                    className="font-mono-tabular rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                                    style={{
+                                      backgroundColor:
+                                        effMin > 0
+                                          ? 'var(--bps-green-soft)'
+                                          : 'var(--bps-red-soft)',
+                                      color: effMin > 0 ? 'var(--bps-green)' : 'var(--bps-red)',
+                                    }}
+                                  >
+                                    {effMin > 0 ? formatHoursExcelStyle(effHours) : 'Jam tidak valid'}
+                                  </span>
+                                </div>
+
+                                {kegiatanSlots.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveSlot(slot.id)}
+                                    aria-label={`Hapus slot jam ${idx + 1}`}
+                                    title="Hapus slot jam ini"
+                                    className="btn-icon-danger flex h-8 w-8 items-center justify-center rounded-lg"
+                                    style={{
+                                      backgroundColor: 'var(--surface-secondary)',
+                                      color: 'var(--bps-red)',
+                                      border: '1px solid var(--separator)',
+                                    }}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+
+                              {/* Activity & Output Inputs for this Hour Slot */}
+                              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                <div>
+                                  <label
+                                    htmlFor={`slot-uraian-${slot.id}`}
+                                    className="mb-1 block text-[11px] font-semibold"
+                                    style={{ color: 'var(--ink-secondary)' }}
+                                  >
+                                    Uraian Kegiatan
+                                  </label>
+                                  <textarea
+                                    id={`slot-uraian-${slot.id}`}
+                                    rows={2}
+                                    value={slot.uraian}
+                                    onChange={(e) =>
+                                      handleUpdateSlot(slot.id, { uraian: e.target.value })
+                                    }
+                                    placeholder="Contoh: Membuat FPB dan KAK kegiatan..."
+                                    className="input-hig !min-h-[64px] resize-y !text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    htmlFor={`slot-output-${slot.id}`}
+                                    className="mb-1 block text-[11px] font-semibold"
+                                    style={{ color: 'var(--ink-secondary)' }}
+                                  >
+                                    Output yang Dicapai
+                                  </label>
+                                  <textarea
+                                    id={`slot-output-${slot.id}`}
+                                    rows={2}
+                                    value={slot.output}
+                                    onChange={(e) =>
+                                      handleUpdateSlot(slot.id, { output: e.target.value })
+                                    }
+                                    placeholder="Contoh: Terselesainya draft FPB dan KAK"
+                                    className="input-hig !min-h-[64px] resize-y !text-xs"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleAddSlot}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--surface-hover)]"
+                      style={{
+                        borderColor: 'var(--separator-strong)',
+                        color: 'var(--bps-blue)',
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Tambah Slot Jam Berikutnya</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor="uraian-kegiatan"
+                        className="mb-1.5 block text-xs font-semibold uppercase tracking-wide"
+                        style={{ color: 'var(--ink-secondary)' }}
+                      >
+                        Uraian Kegiatan Lembur
+                      </label>
+                      <textarea
+                        id="uraian-kegiatan"
+                        rows={4}
+                        value={uraianKegiatan}
+                        onChange={(e) => setUraianKegiatan(e.target.value)}
+                        placeholder="Contoh: Melakukan pengolahan, validasi anomali, dan penyusunan tabel publikasi Kabupaten Kuantan Singingi Dalam Angka."
+                        className="input-hig min-h-[104px] resize-y"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="output-dicapai"
+                        className="mb-1.5 block text-xs font-semibold uppercase tracking-wide"
+                        style={{ color: 'var(--ink-secondary)' }}
+                      >
+                        Output yang Dicapai
+                      </label>
+                      <textarea
+                        id="output-dicapai"
+                        rows={3}
+                        value={outputDicapai}
+                        onChange={(e) => setOutputDicapai(e.target.value)}
+                        placeholder="Contoh: 12 bab tabel statistik tervalidasi 100% dan siap cetak/unggah."
+                        className="input-hig min-h-[84px] resize-y"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Upload Minimal 2 Foto Dokumentasi */}
@@ -1207,16 +1610,17 @@ export function AttendanceModule({
                 <div className="text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
                   {!calculation.isValid && '• Lengkapi Absen Datang dan Absen Pulang yang valid.'}
                   {calculation.isValid &&
-                    (!uraianKegiatan.trim() || !outputDicapai.trim()) &&
-                    '• Lengkapi Uraian Kegiatan dan Output yang Dicapai.'}
+                    !hasValidActivityContent &&
+                    (activityMode === 'per_jam'
+                      ? '• Lengkapi minimal 1 slot jam (jam valid, uraian kegiatan, dan output).'
+                      : '• Lengkapi Uraian Kegiatan dan Output yang Dicapai.')}
                   {calculation.isValid &&
-                    uraianKegiatan.trim() &&
-                    outputDicapai.trim() &&
+                    hasValidActivityContent &&
                     fotoUrls.length < MIN_DOCUMENTATION_PHOTOS &&
                     `• Unggah minimal ${MIN_DOCUMENTATION_PHOTOS - fotoUrls.length} foto dokumentasi lagi.`}
                   {canSubmitReport && (
                     <span className="font-medium" style={{ color: 'var(--bps-green)' }}>
-                      Seluruh syarat laporan terpenuhi. Siap disimpan & dicetak.
+                      Seluruh syarat laporan terpenuhi. Siap disimpan &amp; dicetak.
                     </span>
                   )}
                 </div>
