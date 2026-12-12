@@ -1132,11 +1132,11 @@ export const repository = {
 
       const statusCandidates: string[] = []
       if (patch.status === 'disetujui') {
-        statusCandidates.push('Disetujui', 'disetujui', 'approved')
+        statusCandidates.push('disetujui', 'Disetujui', 'approved')
       } else if (patch.status === 'ditolak') {
-        statusCandidates.push('Ditolak', 'ditolak', 'rejected')
+        statusCandidates.push('ditolak', 'Ditolak', 'rejected')
       } else if (patch.status === 'menunggu') {
-        statusCandidates.push('Pending', 'Menunggu', 'menunggu')
+        statusCandidates.push('pending', 'menunggu', 'Pending', 'Menunggu')
       }
 
       if (statusCandidates.length === 0) {
