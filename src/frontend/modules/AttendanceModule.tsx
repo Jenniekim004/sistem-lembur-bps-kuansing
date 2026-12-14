@@ -45,6 +45,7 @@ import { repository } from '@backend/services/repository'
 import { KepegawaianBadge, LaporanStatusBadge } from '@frontend/components/Common/StatusBadge'
 import { GlassSelect, type GlassSelectOption } from '@frontend/components/Common/GlassSelect'
 import { PrintModal } from '@frontend/components/Common/PrintModal'
+import { TimePicker24 } from '@frontend/components/Common/TimePicker24'
 import { LaporanLemburPrint } from '@frontend/components/PrintTemplates/LaporanLemburPrint'
 import type {
   KepalaBpsInfo,
@@ -946,14 +947,13 @@ export function AttendanceModule({
                           className="mb-1 block text-xs font-medium"
                           style={{ color: 'var(--ink-secondary)' }}
                         >
-                          Jam Datang
+                          Jam Datang (24 Jam)
                         </label>
-                        <input
+                        <TimePicker24
                           id="manual-datang"
-                          type="time"
                           value={jamDatang}
-                          onChange={(e) => setJamDatang(e.target.value)}
-                          className="input-hig font-mono-tabular"
+                          onChange={setJamDatang}
+                          ariaLabel="Jam datang (format 24 jam WIB)"
                         />
                       </div>
                       <div>
@@ -962,14 +962,13 @@ export function AttendanceModule({
                           className="mb-1 block text-xs font-medium"
                           style={{ color: 'var(--ink-secondary)' }}
                         >
-                          Jam Pulang
+                          Jam Pulang (24 Jam)
                         </label>
-                        <input
+                        <TimePicker24
                           id="manual-pulang"
-                          type="time"
                           value={jamPulang}
-                          onChange={(e) => setJamPulang(e.target.value)}
-                          className="input-hig font-mono-tabular"
+                          onChange={setJamPulang}
+                          ariaLabel="Jam pulang (format 24 jam WIB)"
                         />
                       </div>
                     </div>
@@ -1248,14 +1247,13 @@ export function AttendanceModule({
                               </span>
 
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <input
-                                  type="time"
+                                <TimePicker24
+                                  compact
                                   value={slot.jam_mulai}
-                                  onChange={(e) =>
-                                    handleUpdateSlot(slot.id, { jam_mulai: e.target.value })
+                                  onChange={(val) =>
+                                    handleUpdateSlot(slot.id, { jam_mulai: val })
                                   }
-                                  aria-label={`Jam mulai kegiatan ${idx + 1}`}
-                                  className="input-hig font-mono-tabular min-h-[36px] w-auto min-w-[144px] rounded-xl px-2.5 py-1 text-xs font-semibold"
+                                  ariaLabel={`Jam mulai kegiatan ${idx + 1} (format 24 jam)`}
                                 />
                                 <span
                                   className="text-xs font-semibold"
@@ -1263,14 +1261,13 @@ export function AttendanceModule({
                                 >
                                   –
                                 </span>
-                                <input
-                                  type="time"
+                                <TimePicker24
+                                  compact
                                   value={slot.jam_selesai}
-                                  onChange={(e) =>
-                                    handleUpdateSlot(slot.id, { jam_selesai: e.target.value })
+                                  onChange={(val) =>
+                                    handleUpdateSlot(slot.id, { jam_selesai: val })
                                   }
-                                  aria-label={`Jam selesai kegiatan ${idx + 1}`}
-                                  className="input-hig font-mono-tabular min-h-[36px] w-auto min-w-[144px] rounded-xl px-2.5 py-1 text-xs font-semibold"
+                                  ariaLabel={`Jam selesai kegiatan ${idx + 1} (format 24 jam)`}
                                 />
                               </div>
 
