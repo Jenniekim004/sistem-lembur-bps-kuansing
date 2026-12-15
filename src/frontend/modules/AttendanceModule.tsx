@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   LogIn,
   LogOut,
+  Pencil,
   Plus,
   Printer,
   ShieldCheck,
@@ -43,6 +44,7 @@ import {
 } from '@backend/services/overtime'
 import { repository } from '@backend/services/repository'
 import { KepegawaianBadge, LaporanStatusBadge } from '@frontend/components/Common/StatusBadge'
+import { EditLaporanModal } from '@frontend/components/Common/EditLaporanModal'
 import { GlassSelect, type GlassSelectOption } from '@frontend/components/Common/GlassSelect'
 import { PrintModal } from '@frontend/components/Common/PrintModal'
 import { TimePicker24 } from '@frontend/components/Common/TimePicker24'
@@ -107,6 +109,7 @@ export function AttendanceModule({
   const [saving, setSaving] = useState(false)
   const [lastSavedLaporan, setLastSavedLaporan] = useState<LaporanLembur | null>(null)
   const [printLaporan, setPrintLaporan] = useState<LaporanLembur | null>(null)
+  const [editLaporan, setEditLaporan] = useState<LaporanLembur | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -788,22 +791,32 @@ export function AttendanceModule({
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setEditLaporan(lastSavedLaporan)}
+              className="btn-secondary flex-1 sm:flex-none"
+              style={{ color: 'var(--bps-blue)' }}
+            >
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              <span>Edit</span>
+            </button>
             <button
               type="button"
               disabled={exportingExcelId === lastSavedLaporan.id}
               onClick={() => handleExportSingleExcel(lastSavedLaporan)}
-              className="btn-secondary"
+              className="btn-secondary flex-1 sm:flex-none"
+              style={{ color: 'var(--bps-green)' }}
             >
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
               <span>
-                {exportingExcelId === lastSavedLaporan.id ? 'Menyiapkan...' : 'Unduh Excel (.xlsx)'}
+                {exportingExcelId === lastSavedLaporan.id ? 'Menyiapkan...' : 'Excel (.xlsx)'}
               </span>
             </button>
             <button
               type="button"
               onClick={() => setPrintLaporan(lastSavedLaporan)}
-              className="btn-prominent"
+              className="btn-prominent w-full sm:w-auto"
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
               <span>Cetak Laporan PDF</span>
@@ -875,7 +888,7 @@ export function AttendanceModule({
                   type="button"
                   disabled={saving}
                   onClick={handleAbsenDatang}
-                  className="flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-3 py-3 font-semibold transition-all active:scale-[0.98]"
+                  className="action-tile-btn flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-3 py-3 font-semibold"
                   style={{
                     backgroundColor: jamDatang ? 'var(--bps-green-soft)' : 'var(--bps-blue)',
                     color: jamDatang ? 'var(--bps-green)' : '#FFFFFF',
@@ -895,7 +908,7 @@ export function AttendanceModule({
                   type="button"
                   disabled={saving || !jamDatang}
                   onClick={handleAbsenPulang}
-                  className="flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-3 py-3 font-semibold transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="action-tile-btn flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl px-3 py-3 font-semibold disabled:cursor-not-allowed disabled:opacity-45"
                   style={{
                     backgroundColor: jamPulang
                       ? 'var(--bps-blue-soft)'
@@ -1112,9 +1125,22 @@ export function AttendanceModule({
                           <>
                             <button
                               type="button"
+                              onClick={() => setEditLaporan(item)}
+                              className="btn-icon-accent flex h-8 w-8 items-center justify-center rounded-lg"
+                              style={{
+                                backgroundColor: 'var(--bps-blue-soft)',
+                                color: 'var(--bps-blue)',
+                              }}
+                              aria-label={`Edit laporan tanggal ${item.tanggal}`}
+                              title="Edit Laporan & Excel"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               disabled={exportingExcelId === item.id}
                               onClick={() => handleExportSingleExcel(item)}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors"
+                              className="btn-icon-accent flex h-8 w-8 items-center justify-center rounded-lg"
                               style={{
                                 backgroundColor: 'var(--bps-green-soft)',
                                 color: 'var(--bps-green)',
@@ -1127,7 +1153,7 @@ export function AttendanceModule({
                             <button
                               type="button"
                               onClick={() => setPrintLaporan(item)}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors"
+                              className="btn-icon-accent flex h-8 w-8 items-center justify-center rounded-lg"
                               style={{
                                 backgroundColor: 'var(--surface-secondary)',
                                 color: 'var(--ink-primary)',
@@ -1184,7 +1210,7 @@ export function AttendanceModule({
                   <button
                     type="button"
                     onClick={handleAutoSplitHourly}
-                    className="inline-flex min-h-[32px] items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-semibold transition-all hover:scale-[1.02] active:scale-[0.97]"
+                    className="pill-btn inline-flex min-h-[32px] items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-semibold"
                     style={{
                       backgroundColor: 'var(--bps-blue-soft)',
                       color: 'var(--bps-blue)',
@@ -1352,7 +1378,7 @@ export function AttendanceModule({
                   <button
                     type="button"
                     onClick={handleAddSlot}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--surface-hover)]"
+                    className="pill-btn flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed py-2.5 text-xs font-semibold hover:bg-[var(--surface-hover)]"
                     style={{
                       borderColor: 'var(--separator-strong)',
                       color: 'var(--bps-blue)',
@@ -1505,6 +1531,21 @@ export function AttendanceModule({
           </section>
         </div>
       )}
+
+      {/* Edit Laporan Modal (Pegawai PNS/PPPK & Admin) */}
+      <EditLaporanModal
+        laporan={editLaporan}
+        kepalaBps={kepalaBps}
+        isLiveSupabase={isLiveSupabase}
+        onClose={() => setEditLaporan(null)}
+        onSaved={async (updated) => {
+          if (lastSavedLaporan && lastSavedLaporan.id === updated.id) {
+            setLastSavedLaporan(updated)
+          }
+          await onRefresh()
+        }}
+        onNotify={onNotify}
+      />
 
       {/* A4 Print Preview Modal */}
       <PrintModal

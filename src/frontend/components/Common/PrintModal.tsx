@@ -101,10 +101,23 @@ export function PrintModal({
     if (typeof document !== 'undefined') {
       const active = document.activeElement as HTMLElement | null
       active?.blur()
+
+      // Kosongkan sementara judul tab agar browser tidak pernah mencetak judul SIJALUR di header kertas
+      const originalTitle = document.title
+      document.title = '\u00A0'
+      const restoreTitle = () => {
+        document.title = originalTitle
+        window.removeEventListener('afterprint', restoreTitle)
+      }
+      window.addEventListener('afterprint', restoreTitle)
+
+      window.setTimeout(() => {
+        window.print()
+        window.setTimeout(restoreTitle, 1500)
+      }, 30)
+      return
     }
-    window.setTimeout(() => {
-      window.print()
-    }, 30)
+    window.print()
   }
 
   useEffect(() => {

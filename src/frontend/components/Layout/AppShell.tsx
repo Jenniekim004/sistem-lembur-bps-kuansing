@@ -344,7 +344,7 @@ export function AppShell({
                 onClick={theme.cyclePreference}
                 title={theme.tooltip}
                 aria-label={theme.tooltip}
-                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200"
+                className="btn-icon-accent inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold"
                 style={{
                   backgroundColor: 'var(--surface-solid)',
                   color: 'var(--ink-primary)',
@@ -366,7 +366,7 @@ export function AppShell({
                 onClick={onSignOut}
                 title="Keluar dari akun aktif"
                 aria-label="Keluar dari akun aktif"
-                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors"
+                className="btn-icon-accent inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold"
                 style={{
                   backgroundColor: 'var(--surface-solid)',
                   color: 'var(--ink-primary)',

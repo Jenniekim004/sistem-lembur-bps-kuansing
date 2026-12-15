@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   ImageIcon,
   Layers,
+  Pencil,
   Printer,
   Search,
   Trash2,
@@ -17,18 +18,22 @@ import {
   formatHariTanggalIndonesia,
   formatHoursLabel,
   formatUraianRingkasSptpl,
+  normalizeNip,
 } from '@backend/services/overtime'
 import { repository } from '@backend/services/repository'
 import { ConfirmDialog } from '@frontend/components/Common/ConfirmDialog'
+import { EditLaporanModal } from '@frontend/components/Common/EditLaporanModal'
 import { KepegawaianBadge, LaporanStatusBadge } from '@frontend/components/Common/StatusBadge'
 import { PrintModal } from '@frontend/components/Common/PrintModal'
 import { LaporanLemburPrint } from '@frontend/components/PrintTemplates/LaporanLemburPrint'
-import type { KepalaBpsInfo, LaporanLembur, StatusKepegawaian } from '@shared/types'
+import type { KepalaBpsInfo, LaporanLembur, Pegawai, StatusKepegawaian } from '@shared/types'
 
 interface ArchiveModuleProps {
   laporanList: LaporanLembur[]
   kepalaBps: KepalaBpsInfo
   loading: boolean
+  loggedInPegawai?: Pegawai | null
+  isLiveSupabase?: boolean
   isAdmin?: boolean
   onRefresh?: () => Promise<void>
   onNotify: (type: 'success' | 'error' | 'info', title: string, description?: string) => void
@@ -38,6 +43,8 @@ export function ArchiveModule({
   laporanList,
   kepalaBps,
   loading,
+  loggedInPegawai = null,
+  isLiveSupabase = true,
   isAdmin = false,
   onRefresh,
   onNotify,
@@ -49,8 +56,18 @@ export function ArchiveModule({
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [exportingKey, setExportingKey] = useState<string | null>(null)
   const [printBatch, setPrintBatch] = useState<LaporanLembur[] | null>(null)
+  const [editTarget, setEditTarget] = useState<LaporanLembur | null>(null)
   const [deleteTargets, setDeleteTargets] = useState<LaporanLembur[] | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  const canEditLaporan = (item: LaporanLembur): boolean => {
+    if (isAdmin) return true
+    if (!loggedInPegawai) return false
+    return (
+      item.pegawai_id === loggedInPegawai.id ||
+      normalizeNip(item.nip_pegawai) === normalizeNip(loggedInPegawai.nip)
+    )
+  }
 
   const filteredReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -213,7 +230,7 @@ export function ArchiveModule({
                     key={opt}
                     type="button"
                     onClick={() => setFilterKategori(opt)}
-                    className="min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold transition-all"
+                    className="pill-btn min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold"
                     style={{
                       backgroundColor: active ? 'var(--surface-solid)' : 'transparent',
                       color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
@@ -455,7 +472,19 @@ export function ArchiveModule({
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-right align-top">
-                          <div className="inline-flex items-center gap-2">
+                          <div className="inline-flex items-center gap-1.5">
+                            {canEditLaporan(item) && (
+                              <button
+                                type="button"
+                                onClick={() => setEditTarget(item)}
+                                className="btn-secondary"
+                                style={{ color: 'var(--bps-blue)' }}
+                                title="Edit isi laporan (otomatis memperbarui Excel, PDF & SPTPL)"
+                              >
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Edit</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={exportingKey === item.id}
@@ -586,11 +615,23 @@ export function ArchiveModule({
                   >
                     <LaporanStatusBadge status={item.status} />
                     <div className="flex w-full items-center gap-2 sm:w-auto">
+                      {canEditLaporan(item) && (
+                        <button
+                          type="button"
+                          onClick={() => setEditTarget(item)}
+                          className="btn-secondary min-h-[40px] flex-1 px-2.5 py-2 text-xs sm:flex-none sm:text-sm"
+                          style={{ color: 'var(--bps-blue)' }}
+                          title="Edit laporan ini lalu unduh Excel/PDF terbaru"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={exportingKey === item.id}
                         onClick={() => handleExportExcel([item], item.id)}
-                        className="btn-secondary min-h-[40px] flex-1 px-3 py-2 text-xs sm:flex-none sm:text-sm"
+                        className="btn-secondary min-h-[40px] flex-1 px-2.5 py-2 text-xs sm:flex-none sm:text-sm"
                         style={{ color: 'var(--bps-green)' }}
                       >
                         <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
@@ -647,6 +688,17 @@ export function ArchiveModule({
         destructive
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTargets(null)}
+      />
+
+      <EditLaporanModal
+        laporan={editTarget}
+        kepalaBps={kepalaBps}
+        isLiveSupabase={isLiveSupabase}
+        onClose={() => setEditTarget(null)}
+        onSaved={async () => {
+          await onRefresh?.()
+        }}
+        onNotify={onNotify}
       />
 
       <PrintModal

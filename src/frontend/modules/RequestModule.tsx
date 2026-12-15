@@ -294,7 +294,7 @@ export function RequestModule({
                     key={preset}
                     type="button"
                     onClick={() => setDari(preset)}
-                    className="rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
+                    className="pill-btn rounded-full px-2.5 py-1 text-xs font-medium"
                     style={{
                       backgroundColor:
                         dari === preset ? 'var(--bps-blue-soft)' : 'var(--surface-secondary)',

@@ -824,13 +824,14 @@ textarea {
     font-size: 0.9375rem;
     background: var(--accent-gradient);
     color: #FFFFFF;
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.30);
     box-shadow:
       0 8px 22px var(--accent-glow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.38);
+      inset 0 1px 0 rgba(255, 255, 255, 0.40);
     cursor: pointer;
+    will-change: transform;
     transition:
-      transform 240ms cubic-bezier(0.22, 1.15, 0.36, 1),
+      transform 260ms cubic-bezier(0.22, 1.28, 0.36, 1),
       box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1),
       filter 220ms ease,
       opacity 180ms ease;
@@ -846,7 +847,7 @@ textarea {
     background: linear-gradient(
       115deg,
       transparent 0%,
-      rgba(255, 255, 255, 0.28) 50%,
+      rgba(255, 255, 255, 0.34) 50%,
       transparent 100%
     );
     transform: skewX(-18deg);
@@ -854,14 +855,13 @@ textarea {
     transition: left 620ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  .btn-prominent:hover:not(:disabled)::after {
-    left: 155%;
-  }
-
   .btn-prominent svg,
   .btn-secondary svg,
-  .btn-icon-danger svg {
-    transition: transform 240ms cubic-bezier(0.22, 1.2, 0.36, 1);
+  .btn-icon-danger svg,
+  .btn-icon-accent svg,
+  .action-tile-btn svg,
+  .pill-btn svg {
+    transition: transform 260ms cubic-bezier(0.22, 1.32, 0.36, 1);
   }
 
   @media (min-width: 1024px) {
@@ -872,20 +872,27 @@ textarea {
     }
   }
 
-  .btn-prominent:hover:not(:disabled) {
-    transform: translateY(-2px) scale(1.012);
-    filter: brightness(1.06);
-    box-shadow:
-      0 14px 30px var(--accent-glow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.50);
-  }
+  @media (hover: hover) {
+    .btn-prominent:hover:not(:disabled)::after {
+      left: 155%;
+    }
 
-  .btn-prominent:hover:not(:disabled) svg {
-    transform: scale(1.09);
+    .btn-prominent:hover:not(:disabled) {
+      transform: translateY(-2.5px) scale(1.018);
+      filter: brightness(1.07);
+      box-shadow:
+        0 16px 32px var(--accent-glow),
+        0 0 0 3px var(--bps-blue-soft),
+        inset 0 1px 0 rgba(255, 255, 255, 0.54);
+    }
+
+    .btn-prominent:hover:not(:disabled) svg {
+      transform: scale(1.12) translateX(1px);
+    }
   }
 
   .btn-prominent:active:not(:disabled) {
-    transform: translateY(0) scale(0.965);
+    transform: translateY(0) scale(0.955);
     box-shadow: 0 4px 12px var(--accent-glow);
   }
 
@@ -913,11 +920,30 @@ textarea {
     border: 1px solid var(--separator-strong);
     box-shadow: 0 2px 8px rgba(18, 42, 76, 0.055), inset 0 1px 0 var(--card-specular-border);
     cursor: pointer;
+    will-change: transform;
     transition:
       background-color 200ms ease,
       border-color 220ms ease,
-      transform 230ms cubic-bezier(0.22, 1.15, 0.36, 1),
-      box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1);
+      transform 250ms cubic-bezier(0.22, 1.25, 0.36, 1),
+      box-shadow 250ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .btn-secondary::after {
+    content: '';
+    position: absolute;
+    top: -15%;
+    left: -135%;
+    width: 60%;
+    height: 130%;
+    background: linear-gradient(
+      115deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.26) 50%,
+      transparent 100%
+    );
+    transform: skewX(-18deg);
+    pointer-events: none;
+    transition: left 580ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   @media (min-width: 1024px) {
@@ -928,19 +954,27 @@ textarea {
     }
   }
 
-  .btn-secondary:hover:not(:disabled) {
-    background-color: var(--surface-secondary);
-    border-color: var(--bps-blue);
-    transform: translateY(-1.5px);
-    box-shadow: 0 8px 18px rgba(45, 110, 196, 0.12), inset 0 1px 0 var(--card-specular-border);
-  }
+  @media (hover: hover) {
+    .btn-secondary:hover:not(:disabled)::after {
+      left: 155%;
+    }
 
-  .btn-secondary:hover:not(:disabled) svg {
-    transform: scale(1.08);
+    .btn-secondary:hover:not(:disabled) {
+      background-color: var(--surface-secondary);
+      border-color: var(--bps-blue);
+      transform: translateY(-2px) scale(1.012);
+      box-shadow:
+        0 10px 22px rgba(45, 110, 196, 0.14),
+        inset 0 1px 0 var(--card-specular-border);
+    }
+
+    .btn-secondary:hover:not(:disabled) svg {
+      transform: scale(1.12);
+    }
   }
 
   .btn-secondary:active:not(:disabled) {
-    transform: translateY(0) scale(0.968);
+    transform: translateY(0) scale(0.96);
   }
 
   .btn-secondary:disabled {
@@ -949,33 +983,143 @@ textarea {
     transform: none;
   }
 
-  .btn-icon-danger {
+  .btn-icon-accent {
     cursor: pointer;
+    will-change: transform;
     transition:
       background-color 200ms ease,
       border-color 200ms ease,
-      transform 220ms cubic-bezier(0.22, 1.15, 0.36, 1),
+      transform 240ms cubic-bezier(0.22, 1.3, 0.36, 1),
       box-shadow 220ms ease;
   }
 
-  .btn-icon-danger:hover:not(:disabled) {
-    background-color: var(--bps-red-soft) !important;
-    border-color: var(--bps-red) !important;
-    transform: translateY(-1.5px) scale(1.03);
-    box-shadow: 0 6px 16px var(--bps-red-soft);
+  @media (hover: hover) {
+    .btn-icon-accent:hover:not(:disabled) {
+      transform: translateY(-2px) scale(1.06);
+      box-shadow: 0 8px 18px rgba(45, 110, 196, 0.16);
+    }
+
+    .btn-icon-accent:hover:not(:disabled) svg {
+      transform: scale(1.12);
+    }
   }
 
-  .btn-icon-danger:hover:not(:disabled) svg {
-    transform: scale(1.1) rotate(-4deg);
+  .btn-icon-accent:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+
+  .btn-icon-accent:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .btn-icon-danger {
+    cursor: pointer;
+    will-change: transform;
+    transition:
+      background-color 200ms ease,
+      border-color 200ms ease,
+      transform 240ms cubic-bezier(0.22, 1.3, 0.36, 1),
+      box-shadow 220ms ease;
+  }
+
+  @media (hover: hover) {
+    .btn-icon-danger:hover:not(:disabled) {
+      background-color: var(--bps-red-soft) !important;
+      border-color: var(--bps-red) !important;
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 8px 18px var(--bps-red-soft);
+    }
+
+    .btn-icon-danger:hover:not(:disabled) svg {
+      transform: scale(1.14) rotate(-6deg);
+    }
   }
 
   .btn-icon-danger:active:not(:disabled) {
-    transform: scale(0.94);
+    transform: scale(0.92);
   }
 
   .btn-icon-danger:disabled {
     opacity: 0.42;
     cursor: not-allowed;
+  }
+
+  /* Hero Action Tiles (Absen Datang / Pulang, SPTPL Category Cards) */
+  .action-tile-btn {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    will-change: transform;
+    transition:
+      transform 260ms cubic-bezier(0.22, 1.28, 0.36, 1),
+      box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 220ms ease,
+      filter 220ms ease;
+  }
+
+  .action-tile-btn::after {
+    content: '';
+    position: absolute;
+    top: -15%;
+    left: -135%;
+    width: 65%;
+    height: 130%;
+    background: linear-gradient(
+      115deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.25) 50%,
+      transparent 100%
+    );
+    transform: skewX(-18deg);
+    pointer-events: none;
+    transition: left 620ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @media (hover: hover) {
+    .action-tile-btn:hover:not(:disabled)::after {
+      left: 155%;
+    }
+
+    .action-tile-btn:hover:not(:disabled) {
+      transform: translateY(-2.5px) scale(1.016);
+      box-shadow: 0 12px 26px rgba(45, 110, 196, 0.18);
+    }
+
+    .action-tile-btn:hover:not(:disabled) svg {
+      transform: scale(1.14);
+    }
+  }
+
+  .action-tile-btn:active:not(:disabled) {
+    transform: scale(0.965);
+  }
+
+  /* Springy Filter Pills, Chips & Quick-Pick Buttons */
+  .pill-btn {
+    cursor: pointer;
+    will-change: transform;
+    transition:
+      transform 230ms cubic-bezier(0.22, 1.32, 0.36, 1),
+      background-color 200ms ease,
+      color 200ms ease,
+      border-color 200ms ease,
+      box-shadow 220ms ease;
+  }
+
+  @media (hover: hover) {
+    .pill-btn:hover:not(:disabled) {
+      transform: translateY(-1.5px) scale(1.03);
+      box-shadow: 0 6px 14px rgba(45, 110, 196, 0.12);
+    }
+
+    .pill-btn:hover:not(:disabled) svg {
+      transform: scale(1.12);
+    }
+  }
+
+  .pill-btn:active:not(:disabled) {
+    transform: scale(0.95);
   }
 
   /* Tactile Navigation Motion (Sidebar & Mobile Tab Bar) */
@@ -1163,12 +1307,14 @@ textarea {
 }
 
 /* ============================================================================
-   @MEDIA PRINT — CLEAN A4 PORTRAIT WITHOUT NAVBAR, SIDEBAR, OR BUTTONS
+   @MEDIA PRINT — CLEAN A4 PORTRAIT WITHOUT BROWSER HEADER/FOOTER OR UI CHROME
    ============================================================================ */
 
+/* margin: 0 removes Chrome/Edge/Safari browser date, title & URL headers/footers automatically;
+   official A4 margins are preserved via .a4-paper padding below. */
 @page {
   size: A4 portrait;
-  margin: 12mm 14mm 12mm 14mm;
+  margin: 0mm;
 }
 
 @media print {
@@ -1219,10 +1365,11 @@ textarea {
   }
 
   .a4-paper {
-    width: 100% !important;
-    min-height: 268mm !important;
-    padding: 0 !important;
-    margin: 0 !important;
+    width: 210mm !important;
+    min-height: 296mm !important;
+    padding: 13mm 16mm 14mm 16mm !important;
+    margin: 0 auto !important;
+    box-sizing: border-box !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;

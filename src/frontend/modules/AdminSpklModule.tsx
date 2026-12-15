@@ -718,7 +718,7 @@ export function AdminSpklModule({
                   key={f.id}
                   type="button"
                   onClick={() => setStatusFilter(f.id)}
-                  className="min-h-[38px] shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all"
+                  className="pill-btn min-h-[38px] shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold"
                   style={{
                     background: active ? 'var(--accent-gradient)' : 'var(--surface-primary)',
                     color: active ? '#FFFFFF' : 'var(--ink-secondary)',

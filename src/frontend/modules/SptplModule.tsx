@@ -351,7 +351,7 @@ export function SptplModule({
                         hasUserPickedDate.current = true
                         setTanggalLembur(d)
                       }}
-                      className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors"
+                      className="pill-btn rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                       style={{
                         backgroundColor: selected
                           ? 'var(--bps-blue)'
@@ -388,7 +388,7 @@ export function SptplModule({
                       setKategori(cat)
                       setNomorSurat((prev) => adaptSptplNomorKategori(prev, cat, tanggalSurat))
                     }}
-                    className="flex min-h-[54px] flex-col items-start justify-center rounded-xl px-4 py-2.5 text-left transition-all"
+                    className="action-tile-btn flex min-h-[54px] flex-col items-start justify-center rounded-xl px-4 py-2.5 text-left"
                     style={{
                       backgroundColor: active
                         ? 'var(--surface-selected)'

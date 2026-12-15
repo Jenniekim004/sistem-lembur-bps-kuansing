@@ -264,6 +264,8 @@ export function SijalurApp() {
               laporanList={laporanList}
               kepalaBps={kepalaBps}
               loading={loading}
+              loggedInPegawai={loggedInPegawai}
+              isLiveSupabase={isLiveSupabase}
               isAdmin={isAdmin}
               onRefresh={refreshAllData}
               onNotify={notify}
