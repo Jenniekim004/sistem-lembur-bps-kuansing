@@ -2,11 +2,14 @@
 
 import { useMemo, useState } from 'react'
 import {
+  ArrowUpDown,
   Calendar,
   Check,
+  Clock,
   FileSpreadsheet,
   ImageIcon,
   Layers,
+  Minus,
   Pencil,
   Printer,
   Search,
@@ -19,14 +22,92 @@ import {
   formatHoursLabel,
   formatUraianRingkasSptpl,
   normalizeNip,
+  parseTimeToMinutes,
 } from '@backend/services/overtime'
 import { repository } from '@backend/services/repository'
 import { ConfirmDialog } from '@frontend/components/Common/ConfirmDialog'
 import { EditLaporanModal } from '@frontend/components/Common/EditLaporanModal'
+import { GlassSelect, type GlassSelectOption } from '@frontend/components/Common/GlassSelect'
 import { KepegawaianBadge, LaporanStatusBadge } from '@frontend/components/Common/StatusBadge'
 import { PrintModal } from '@frontend/components/Common/PrintModal'
 import { LaporanLemburPrint } from '@frontend/components/PrintTemplates/LaporanLemburPrint'
 import type { KepalaBpsInfo, LaporanLembur, Pegawai, StatusKepegawaian } from '@shared/types'
+
+type ArchiveSortKey =
+  | 'created_desc'
+  | 'tanggal_desc'
+  | 'tanggal_asc'
+  | 'jam_asc'
+  | 'jam_desc'
+  | 'durasi_desc'
+  | 'durasi_asc'
+  | 'nama_asc'
+
+const SORT_OPTIONS: GlassSelectOption[] = [
+  {
+    value: 'created_desc',
+    label: 'Terbaru Dikirim',
+    subtitle: 'Laporan paling baru masuk tampil paling atas',
+    badge: 'Terbaru',
+    badgeTone: 'violet',
+  },
+  {
+    value: 'tanggal_desc',
+    label: 'Tanggal Lembur (Terbaru)',
+    subtitle: 'Urut dari tanggal lembur terbaru ke lama',
+  },
+  {
+    value: 'tanggal_asc',
+    label: 'Tanggal Lembur (Terlama)',
+    subtitle: 'Urut dari tanggal lembur lama ke terbaru',
+  },
+  {
+    value: 'jam_asc',
+    label: 'Jam Mulai (Pagi → Malam)',
+    subtitle: 'Urut dari jam datang paling awal (00:00–23:59)',
+    badge: 'Jam ↑',
+    badgeTone: 'green',
+  },
+  {
+    value: 'jam_desc',
+    label: 'Jam Mulai (Malam → Pagi)',
+    subtitle: 'Urut dari jam datang paling malam (23:59–00:00)',
+    badge: 'Jam ↓',
+    badgeTone: 'amber',
+  },
+  {
+    value: 'durasi_desc',
+    label: 'Durasi Jam (Terbanyak)',
+    subtitle: 'Urut dari total jam lembur tertinggi',
+  },
+  {
+    value: 'durasi_asc',
+    label: 'Durasi Jam (Tersedikit)',
+    subtitle: 'Urut dari total jam lembur terendah',
+  },
+  {
+    value: 'nama_asc',
+    label: 'Nama Pegawai (A → Z)',
+    subtitle: 'Urut alfabetis nama pegawai',
+  },
+]
+
+function formatSubmittedTimestamp(iso: string | undefined): string {
+  if (!iso) return ''
+  const dt = new Date(iso)
+  if (Number.isNaN(dt.getTime())) return ''
+  try {
+    const datePart = dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })
+    const timePart = dt.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+    return `${datePart}, ${timePart.replace('.', ':')} WIB`
+  } catch {
+    return ''
+  }
+}
 
 interface ArchiveModuleProps {
   laporanList: LaporanLembur[]
@@ -52,6 +133,7 @@ export function ArchiveModule({
   const [searchQuery, setSearchQuery] = useState('')
   const [filterDate, setFilterDate] = useState('')
   const [filterKategori, setFilterKategori] = useState<'ALL' | StatusKepegawaian>('ALL')
+  const [sortBy, setSortBy] = useState<ArchiveSortKey>('created_desc')
   const [embedPhotosInExcel, setEmbedPhotosInExcel] = useState(true)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [exportingKey, setExportingKey] = useState<string | null>(null)
@@ -71,7 +153,7 @@ export function ArchiveModule({
 
   const filteredReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return laporanList.filter((item) => {
+    const filtered = laporanList.filter((item) => {
       if (filterKategori !== 'ALL' && item.status_kepegawaian !== filterKategori) return false
       if (filterDate && item.tanggal !== filterDate) return false
       if (!q) return true
@@ -83,7 +165,84 @@ export function ArchiveModule({
         item.kode_akun.toLowerCase().includes(q)
       )
     })
-  }, [laporanList, searchQuery, filterDate, filterKategori])
+
+    const getCreatedMs = (l: LaporanLembur) => {
+      const ts = new Date(l.updated_at || l.created_at || 0).getTime()
+      return Number.isNaN(ts) ? 0 : ts
+    }
+
+    const getStartMin = (l: LaporanLembur) => parseTimeToMinutes(l.jam_datang) ?? -1
+
+    return [...filtered].sort((a, b) => {
+      switch (sortBy) {
+        case 'created_desc': {
+          const diff = getCreatedMs(b) - getCreatedMs(a)
+          if (diff !== 0) return diff
+          const dateCmp = b.tanggal.localeCompare(a.tanggal)
+          return dateCmp !== 0 ? dateCmp : getStartMin(b) - getStartMin(a)
+        }
+        case 'tanggal_desc': {
+          const dateCmp = b.tanggal.localeCompare(a.tanggal)
+          if (dateCmp !== 0) return dateCmp
+          const jamDiff = getStartMin(b) - getStartMin(a)
+          return jamDiff !== 0 ? jamDiff : getCreatedMs(b) - getCreatedMs(a)
+        }
+        case 'tanggal_asc': {
+          const dateCmp = a.tanggal.localeCompare(b.tanggal)
+          if (dateCmp !== 0) return dateCmp
+          const jamDiff = getStartMin(a) - getStartMin(b)
+          return jamDiff !== 0 ? jamDiff : getCreatedMs(a) - getCreatedMs(b)
+        }
+        case 'jam_asc': {
+          const jamDiff = getStartMin(a) - getStartMin(b)
+          if (jamDiff !== 0) return jamDiff
+          return b.tanggal.localeCompare(a.tanggal)
+        }
+        case 'jam_desc': {
+          const jamDiff = getStartMin(b) - getStartMin(a)
+          if (jamDiff !== 0) return jamDiff
+          return b.tanggal.localeCompare(a.tanggal)
+        }
+        case 'durasi_desc': {
+          const durDiff = Number(b.jumlah_jam || 0) - Number(a.jumlah_jam || 0)
+          if (durDiff !== 0) return durDiff
+          return getCreatedMs(b) - getCreatedMs(a)
+        }
+        case 'durasi_asc': {
+          const durDiff = Number(a.jumlah_jam || 0) - Number(b.jumlah_jam || 0)
+          if (durDiff !== 0) return durDiff
+          return getCreatedMs(b) - getCreatedMs(a)
+        }
+        case 'nama_asc': {
+          const nameCmp = a.nama_pegawai.localeCompare(b.nama_pegawai, 'id')
+          return nameCmp !== 0 ? nameCmp : b.tanggal.localeCompare(a.tanggal)
+        }
+        default:
+          return 0
+      }
+    })
+  }, [laporanList, searchQuery, filterDate, filterKategori, sortBy])
+
+  const filteredIds = useMemo(() => filteredReports.map((r) => r.id), [filteredReports])
+
+  const allFilteredSelected = useMemo(
+    () => filteredIds.length > 0 && filteredIds.every((id) => selectedIds.includes(id)),
+    [filteredIds, selectedIds]
+  )
+
+  const someFilteredSelected = useMemo(
+    () => filteredIds.some((id) => selectedIds.includes(id)) && !allFilteredSelected,
+    [filteredIds, selectedIds, allFilteredSelected]
+  )
+
+  const handleToggleSelectAll = () => {
+    if (allFilteredSelected) {
+      const filteredSet = new Set(filteredIds)
+      setSelectedIds((prev) => prev.filter((id) => !filteredSet.has(id)))
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...filteredIds])))
+    }
+  }
 
   const selectedItems = useMemo(
     () => laporanList.filter((l) => selectedIds.includes(l.id)),
@@ -214,6 +373,17 @@ export function ArchiveModule({
               )}
             </div>
 
+            <div className="w-full sm:w-[228px]">
+              <GlassSelect
+                value={sortBy}
+                options={SORT_OPTIONS}
+                compact
+                ariaLabel="Urutkan arsip laporan"
+                placeholder="Urutkan..."
+                onChange={(val) => setSortBy(val as ArchiveSortKey)}
+              />
+            </div>
+
             <div
               className="grid w-full grid-cols-3 rounded-xl p-1 sm:inline-flex sm:w-auto"
               style={{
@@ -245,19 +415,103 @@ export function ArchiveModule({
           </div>
         </div>
 
-        {/* Summary & Excel Photo Space Preference */}
+        {/* Quick Sort Pills (Terbaru & Jam) + Admin Select All + Excel Preference */}
         <div
-          className="mt-4 flex flex-col gap-3 pt-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+          className="mt-4 flex flex-col gap-3 pt-3 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
           style={{ borderTop: '1px solid var(--separator)', color: 'var(--ink-secondary)' }}
         >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>
-              Menampilkan <strong style={{ color: 'var(--ink-primary)' }}>{filteredReports.length}</strong>{' '}
-              laporan hasil lembur
-            </span>
-            <span className="font-mono-tabular">
-              Akumulasi:{' '}
-              <strong style={{ color: 'var(--bps-blue)' }}>{formatHoursLabel(totalJamFiltered)}</strong>
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && filteredReports.length > 0 && (
+              <button
+                type="button"
+                onClick={handleToggleSelectAll}
+                className="pill-btn inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-semibold"
+                style={{
+                  backgroundColor: allFilteredSelected
+                    ? 'var(--bps-blue)'
+                    : someFilteredSelected
+                      ? 'var(--bps-blue-soft)'
+                      : 'var(--surface-secondary)',
+                  color: allFilteredSelected
+                    ? '#FFFFFF'
+                    : someFilteredSelected
+                      ? 'var(--bps-blue)'
+                      : 'var(--ink-primary)',
+                  border: `1px solid ${
+                    allFilteredSelected || someFilteredSelected
+                      ? 'var(--bps-blue)'
+                      : 'var(--separator-strong)'
+                  }`,
+                }}
+              >
+                <span
+                  className="flex h-4 w-4 items-center justify-center rounded border"
+                  style={{
+                    backgroundColor: allFilteredSelected
+                      ? '#FFFFFF'
+                      : someFilteredSelected
+                        ? 'var(--bps-blue)'
+                        : 'transparent',
+                    borderColor: allFilteredSelected
+                      ? '#FFFFFF'
+                      : someFilteredSelected
+                        ? 'var(--bps-blue)'
+                        : 'var(--separator-strong)',
+                    color: allFilteredSelected ? 'var(--bps-blue)' : '#FFFFFF',
+                  }}
+                >
+                  {allFilteredSelected ? (
+                    <Check className="h-3 w-3" strokeWidth={3} />
+                  ) : someFilteredSelected ? (
+                    <Minus className="h-3 w-3" strokeWidth={3} />
+                  ) : null}
+                </span>
+                <span>
+                  {allFilteredSelected
+                    ? `Batal Pilih Semua (${filteredReports.length})`
+                    : `Pilih Semua (${filteredReports.length})`}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                setSortBy((prev) => (prev === 'jam_asc' ? 'jam_desc' : 'jam_asc'))
+              }
+              className="pill-btn inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold"
+              style={{
+                backgroundColor:
+                  sortBy === 'jam_asc' || sortBy === 'jam_desc'
+                    ? 'var(--bps-blue-soft)'
+                    : 'var(--surface-secondary)',
+                color:
+                  sortBy === 'jam_asc' || sortBy === 'jam_desc'
+                    ? 'var(--bps-blue)'
+                    : 'var(--ink-secondary)',
+                border:
+                  sortBy === 'jam_asc' || sortBy === 'jam_desc'
+                    ? '1px solid var(--bps-blue)'
+                    : '1px solid var(--separator)',
+              }}
+              title="Urutkan berdasarkan jam datang (Pagi ↔ Malam)"
+            >
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {sortBy === 'jam_asc'
+                  ? 'Jam: Pagi → Malam'
+                  : sortBy === 'jam_desc'
+                    ? 'Jam: Malam → Pagi'
+                    : 'Urutkan Jam'}
+              </span>
+            </button>
+
+            <span className="px-1">
+              <strong style={{ color: 'var(--ink-primary)' }}>{filteredReports.length}</strong>{' '}
+              laporan •{' '}
+              <strong className="font-mono-tabular" style={{ color: 'var(--bps-blue)' }}>
+                {formatHoursLabel(totalJamFiltered)}
+              </strong>
             </span>
           </div>
 
@@ -284,7 +538,9 @@ export function ArchiveModule({
               </strong>
               {!selectedSingleEmployee && (
                 <span className="ml-2 font-medium" style={{ color: 'var(--bps-orange)' }}>
-                  (Pilih laporan dari 1 pegawai yang sama untuk digabung dalam 1 lembar laporan)
+                  {isAdmin
+                    ? '(Siap hapus massal • Untuk Excel/PDF gabungan, pilih dari 1 pegawai yang sama)'
+                    : '(Pilih laporan dari 1 pegawai yang sama untuk digabung dalam 1 lembar laporan)'}
                 </span>
               )}
             </div>
@@ -302,8 +558,12 @@ export function ArchiveModule({
                 type="button"
                 disabled={deleting}
                 onClick={() => setDeleteTargets(selectedItems)}
-                className="btn-secondary min-h-[40px] px-3 py-2 text-xs sm:text-sm"
-                style={{ color: 'var(--bps-red)' }}
+                className="btn-icon-danger inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold sm:text-sm"
+                style={{
+                  backgroundColor: 'var(--bps-red-soft)',
+                  color: 'var(--bps-red)',
+                  border: '1px solid var(--bps-red)',
+                }}
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 <span>{deleting ? 'Menghapus...' : `Hapus (${selectedItems.length})`}</span>
@@ -363,11 +623,92 @@ export function ArchiveModule({
                       borderBottom: '1px solid var(--separator)',
                     }}
                   >
-                    <th className="w-10 px-3 py-3 text-center">Pilih</th>
-                    <th className="px-4 py-3">Pegawai</th>
-                    <th className="px-4 py-3">Tanggal &amp; Waktu</th>
+                    <th className="w-12 px-3 py-3 text-center">
+                      {isAdmin ? (
+                        <button
+                          type="button"
+                          onClick={handleToggleSelectAll}
+                          aria-label={
+                            allFilteredSelected
+                              ? 'Batal pilih semua laporan'
+                              : 'Pilih semua laporan untuk dihapus'
+                          }
+                          title={
+                            allFilteredSelected
+                              ? 'Batal pilih semua'
+                              : `Pilih semua (${filteredReports.length} laporan)`
+                          }
+                          className="mx-auto flex h-5 w-5 items-center justify-center rounded-md border transition-transform active:scale-90"
+                          style={{
+                            backgroundColor:
+                              allFilteredSelected || someFilteredSelected
+                                ? 'var(--bps-blue)'
+                                : 'var(--surface-solid)',
+                            borderColor:
+                              allFilteredSelected || someFilteredSelected
+                                ? 'var(--bps-blue)'
+                                : 'var(--separator-strong)',
+                            color: '#FFFFFF',
+                          }}
+                        >
+                          {allFilteredSelected ? (
+                            <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                          ) : someFilteredSelected ? (
+                            <Minus className="h-3.5 w-3.5" strokeWidth={3} />
+                          ) : null}
+                        </button>
+                      ) : (
+                        'Pilih'
+                      )}
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => setSortBy('nama_asc')}
+                        className="inline-flex items-center gap-1 transition-colors hover:text-[var(--bps-blue)]"
+                        title="Urutkan berdasarkan nama pegawai (A–Z)"
+                      >
+                        <span>Pegawai</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-70" aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSortBy((prev) =>
+                            prev === 'created_desc'
+                              ? 'tanggal_desc'
+                              : prev === 'tanggal_desc'
+                                ? 'jam_asc'
+                                : prev === 'jam_asc'
+                                  ? 'jam_desc'
+                                  : 'created_desc'
+                          )
+                        }
+                        className="inline-flex items-center gap-1 transition-colors hover:text-[var(--bps-blue)]"
+                        title="Klik untuk berganti urutan: Terbaru Dikirim → Tanggal → Jam Pagi/Malam"
+                      >
+                        <span>Tanggal &amp; Waktu</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-70" aria-hidden="true" />
+                      </button>
+                    </th>
                     <th className="px-4 py-3">Uraian &amp; Output</th>
-                    <th className="px-4 py-3 text-center">Durasi</th>
+                    <th className="px-4 py-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSortBy((prev) =>
+                            prev === 'durasi_desc' ? 'durasi_asc' : 'durasi_desc'
+                          )
+                        }
+                        className="inline-flex items-center gap-1 transition-colors hover:text-[var(--bps-blue)]"
+                        title="Urutkan berdasarkan durasi jam lembur"
+                      >
+                        <span>Durasi</span>
+                        <ArrowUpDown className="h-3 w-3 opacity-70" aria-hidden="true" />
+                      </button>
+                    </th>
                     <th className="px-4 py-3 text-right">Cetak / Ekspor</th>
                   </tr>
                 </thead>
@@ -420,9 +761,14 @@ export function ArchiveModule({
                           <div className="font-medium" style={{ color: 'var(--ink-primary)' }}>
                             {formatHariTanggalIndonesia(item.tanggal)}
                           </div>
-                          <div className="font-mono-tabular mt-0.5 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                          <div className="font-mono-tabular mt-0.5 text-xs font-semibold" style={{ color: 'var(--bps-blue)' }}>
                             {item.jam_datang} – {item.jam_pulang ?? '...'} WIB
                           </div>
+                          {formatSubmittedTimestamp(item.updated_at || item.created_at) && (
+                            <div className="font-mono-tabular mt-0.5 text-[11px]" style={{ color: 'var(--ink-tertiary)' }}>
+                              Masuk: {formatSubmittedTimestamp(item.updated_at || item.created_at)}
+                            </div>
+                          )}
                           <div className="mt-1.5 flex items-center gap-2">
                             <LaporanStatusBadge status={item.status} />
                             <span
@@ -585,13 +931,18 @@ export function ArchiveModule({
                     style={{ color: 'var(--ink-secondary)' }}
                   >
                     <span>{formatHariTanggalIndonesia(item.tanggal)}</span>
-                    <span className="font-mono-tabular">
+                    <span className="font-mono-tabular font-semibold" style={{ color: 'var(--bps-blue)' }}>
                       {item.jam_datang} – {item.jam_pulang ?? '...'} WIB
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
                       {item.foto_urls.length} Foto
                     </span>
+                    {formatSubmittedTimestamp(item.updated_at || item.created_at) && (
+                      <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ink-tertiary)' }}>
+                        Masuk: {formatSubmittedTimestamp(item.updated_at || item.created_at)}
+                      </span>
+                    )}
                   </div>
 
                   <p className="mt-2.5 text-xs leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
