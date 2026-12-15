@@ -1,8 +1,20 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, FileCheck2, FileDown, Pencil, Printer, RotateCcw, X } from 'lucide-react'
+import {
+  Check,
+  FileCheck2,
+  FileDown,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Printer,
+  RotateCcw,
+  X,
+} from 'lucide-react'
+
+const A4_WIDTH_PX = 794 // 210mm at 96dpi
 
 interface PrintModalProps {
   open: boolean
@@ -33,14 +45,57 @@ export function PrintModal({
   const [isEditing, setIsEditing] = useState(false)
   const [hasDirectEdits, setHasDirectEdits] = useState(false)
   const [resetKey, setResetKey] = useState(0)
+  const [zoomMode, setZoomMode] = useState<'fit' | 'actual'>('fit')
+  const [fitScale, setFitScale] = useState(1)
+  const [paperHeight, setPaperHeight] = useState<number | null>(null)
 
-  // Reset edit session whenever modal opens or closes
+  const viewportRef = useRef<HTMLDivElement | null>(null)
+  const paperWrapRef = useRef<HTMLDivElement | null>(null)
+
+  // Reset edit & zoom session whenever modal opens or closes
   useEffect(() => {
     if (!open) {
       setIsEditing(false)
       setHasDirectEdits(false)
+      setZoomMode('fit')
     }
   }, [open])
+
+  // Measure viewport & A4 paper size for crisp auto-fit preview on HP / tablet
+  useEffect(() => {
+    if (!open) return
+
+    const updateMetrics = () => {
+      const containerW = viewportRef.current?.clientWidth ?? window.innerWidth
+      const availableW = Math.max(280, containerW - 24)
+      const nextScale = availableW < A4_WIDTH_PX ? Math.max(0.36, availableW / A4_WIDTH_PX) : 1
+      setFitScale(nextScale)
+
+      if (paperWrapRef.current) {
+        const measuredH = paperWrapRef.current.scrollHeight
+        if (measuredH > 0) setPaperHeight(measuredH)
+      }
+    }
+
+    updateMetrics()
+    const raf = window.requestAnimationFrame(updateMetrics)
+    const timer = window.setTimeout(updateMetrics, 180)
+
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateMetrics)
+      if (viewportRef.current) ro.observe(viewportRef.current)
+      if (paperWrapRef.current) ro.observe(paperWrapRef.current)
+    }
+    window.addEventListener('resize', updateMetrics)
+
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+      ro?.disconnect()
+      window.removeEventListener('resize', updateMetrics)
+    }
+  }, [open, resetKey, isEditing])
 
   const triggerSafePrint = () => {
     if (typeof document !== 'undefined') {
@@ -86,64 +141,108 @@ export function PrintModal({
     setHasDirectEdits(false)
   }
 
+  const isCompactScreen = fitScale < 0.99
+  const effectiveScale = isCompactScreen && zoomMode === 'fit' ? fitScale : 1
+
   const content = (
     <div
       id="print-portal-root"
       className="animate-backdrop-in fixed inset-0 z-50 flex flex-col overflow-y-auto"
-      style={{ backgroundColor: 'rgba(12, 18, 29, 0.72)' }}
+      style={{ backgroundColor: 'rgba(12, 18, 29, 0.74)' }}
       role="dialog"
       aria-modal="true"
       aria-label={`Pratinjau Cetak ${title}`}
     >
       {/* Floating Liquid Glass Print Action Toolbar — hidden completely on @media print */}
-      <div className="no-print animate-modal-in sticky top-0 z-20 px-3 pt-3 sm:px-6 sm:pt-4">
-        <div className="liquid-glass-elevated mx-auto max-w-5xl rounded-2xl px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                style={{ backgroundColor: 'var(--bps-blue-soft)', color: 'var(--bps-blue)' }}
-              >
-                <FileCheck2 className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="truncate text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                    {title}
-                  </p>
-                  {canEditContent && hasDirectEdits && (
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
-                      style={{
-                        backgroundColor: 'var(--bps-orange-soft)',
-                        color: 'var(--bps-orange)',
-                      }}
-                    >
-                      Diedit Langsung
-                    </span>
-                  )}
+      <div className="no-print animate-modal-in sticky top-0 z-20 px-2.5 pt-[max(0.65rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
+        <div className="liquid-glass-elevated mx-auto max-w-5xl rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9"
+                  style={{ backgroundColor: 'var(--bps-blue-soft)', color: 'var(--bps-blue)' }}
+                >
+                  <FileCheck2 className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                 </div>
-                <p className="truncate text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                  {subtitle ?? 'Format Kertas A4 Portrait • Siap Cetak / Simpan sebagai PDF'}
-                </p>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p
+                      className="truncate text-xs font-semibold sm:text-sm"
+                      style={{ color: 'var(--ink-primary)' }}
+                    >
+                      {title}
+                    </p>
+                    {canEditContent && hasDirectEdits && (
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--bps-orange-soft)',
+                          color: 'var(--bps-orange)',
+                        }}
+                      >
+                        Diedit
+                      </span>
+                    )}
+                  </div>
+                  <p className="truncate text-[11px] sm:text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                    {subtitle ?? 'Format Kertas A4 Portrait • Siap Cetak / Simpan PDF'}
+                  </p>
+                </div>
               </div>
+
+              {/* Quick close X button on mobile top-right */}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Tutup pratinjau cetak"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:hidden"
+                style={{
+                  backgroundColor: 'var(--surface-solid)',
+                  color: 'var(--ink-primary)',
+                  border: '1px solid var(--separator-strong)',
+                }}
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={onClose} className="btn-secondary">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <button type="button" onClick={onClose} className="btn-secondary hidden sm:inline-flex">
                 <X className="h-4 w-4" aria-hidden="true" />
                 <span>Tutup</span>
               </button>
+
+              {isCompactScreen && (
+                <button
+                  type="button"
+                  onClick={() => setZoomMode((m) => (m === 'fit' ? 'actual' : 'fit'))}
+                  className="btn-secondary min-h-[38px] px-2.5 py-1.5 text-xs sm:min-h-[40px]"
+                  title={zoomMode === 'fit' ? 'Perbesar ke 100% ukuran A4' : 'Sesuaikan lebar layar HP'}
+                >
+                  {zoomMode === 'fit' ? (
+                    <>
+                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>100%</span>
+                    </>
+                  ) : (
+                    <>
+                      <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Pas Layar</span>
+                    </>
+                  )}
+                </button>
+              )}
 
               {canEditContent && hasDirectEdits && (
                 <button
                   type="button"
                   onClick={handleResetEdits}
-                  className="btn-secondary"
+                  className="btn-secondary min-h-[38px] px-2.5 py-1.5 text-xs sm:min-h-[40px] sm:px-3.5 sm:text-sm"
                   title="Kembalikan teks surat ke isi asli"
                 >
                   <RotateCcw
-                    className="h-4 w-4"
+                    className="h-3.5 w-3.5 sm:h-4 sm:w-4"
                     style={{ color: 'var(--bps-orange)' }}
                     aria-hidden="true"
                   />
@@ -154,8 +253,14 @@ export function PrintModal({
               {canEditContent && (
                 <button
                   type="button"
-                  onClick={() => setIsEditing((prev) => !prev)}
-                  className="btn-secondary"
+                  onClick={() =>
+                    setIsEditing((prev) => {
+                      const next = !prev
+                      if (next && isCompactScreen) setZoomMode('actual')
+                      return next
+                    })
+                  }
+                  className="btn-secondary min-h-[38px] px-2.5 py-1.5 text-xs sm:min-h-[40px] sm:px-3.5 sm:text-sm"
                   style={
                     isEditing
                       ? {
@@ -169,13 +274,17 @@ export function PrintModal({
                 >
                   {isEditing ? (
                     <>
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                      <span>Selesai Edit</span>
+                      <Check className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                      <span>Selesai</span>
                     </>
                   ) : (
                     <>
-                      <Pencil className="h-4 w-4" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
-                      <span>Edit Isi Surat</span>
+                      <Pencil
+                        className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                        style={{ color: 'var(--bps-blue)' }}
+                        aria-hidden="true"
+                      />
+                      <span>Edit Surat</span>
                     </>
                   )}
                 </button>
@@ -186,22 +295,27 @@ export function PrintModal({
                   type="button"
                   disabled={downloadingWord}
                   onClick={onDownloadWord}
-                  className="btn-secondary"
+                  className="btn-secondary min-h-[38px] px-2.5 py-1.5 text-xs sm:min-h-[40px] sm:px-3.5 sm:text-sm"
                 >
-                  <FileDown className="h-4 w-4" aria-hidden="true" />
-                  <span>{downloadingWord ? 'Menyiapkan Word...' : wordButtonLabel}</span>
+                  <FileDown className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                  <span>{downloadingWord ? 'Menyiapkan...' : wordButtonLabel}</span>
                 </button>
               )}
-              <button type="button" onClick={triggerSafePrint} className="btn-prominent">
-                <Printer className="h-4 w-4" aria-hidden="true" />
-                <span>Cetak / Simpan PDF</span>
+
+              <button
+                type="button"
+                onClick={triggerSafePrint}
+                className="btn-prominent ml-auto min-h-[38px] flex-1 px-3 py-1.5 text-xs sm:ml-0 sm:min-h-[40px] sm:flex-none sm:px-4 sm:text-sm"
+              >
+                <Printer className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                <span>Cetak PDF</span>
               </button>
             </div>
           </div>
 
           {canEditContent && isEditing && (
             <div
-              className="mt-2.5 flex items-center gap-2 rounded-xl px-3 py-2 text-xs leading-relaxed"
+              className="mt-2.5 flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] leading-relaxed sm:text-xs"
               style={{
                 backgroundColor: 'var(--bps-blue-soft)',
                 color: 'var(--bps-blue)',
@@ -210,16 +324,16 @@ export function PrintModal({
             >
               <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
-                <strong>Mode Edit Langsung (Khusus Admin):</strong> Klik teks, nomor, tanggal, atau
-                tabel mana saja di kertas surat untuk mengoreksi langsung — hasil edit otomatis ikut
-                tercetak saat klik <strong>Cetak / Simpan PDF</strong>.
+                <strong>Mode Edit Langsung (Khusus Admin):</strong> Ketuk teks, nomor, tanggal, atau
+                tabel mana saja di surat untuk mengoreksi langsung — otomatis ikut tercetak saat
+                klik <strong>Cetak PDF</strong>.
               </span>
             </div>
           )}
 
           {inlineEditor && (
             <div
-              className="mt-3 flex flex-wrap items-center gap-3 pt-3"
+              className="mt-2.5 flex flex-col gap-2.5 pt-2.5 sm:mt-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:pt-3"
               style={{ borderTop: '1px solid var(--separator)' }}
             >
               {inlineEditor}
@@ -228,23 +342,45 @@ export function PrintModal({
         </div>
       </div>
 
-      {/* Scrollable A4 Paper Preview Area */}
-      <div className="flex-1 overflow-x-auto px-3 py-6 sm:px-6">
+      {/* Scrollable A4 Paper Preview Area — auto-fits cleanly on HP, 100% exact on print */}
+      <div
+        ref={viewportRef}
+        className="flex-1 overflow-x-auto px-3 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6"
+      >
         <div
-          key={resetKey}
-          contentEditable={canEditContent && isEditing}
-          suppressContentEditableWarning
-          spellCheck={false}
-          onInput={() => {
-            if (canEditContent && isEditing) {
-              setHasDirectEdits(true)
-            }
-          }}
-          className={`mx-auto w-fit rounded-lg shadow-2xl print:w-full print:rounded-none print:shadow-none ${
-            canEditContent && isEditing ? 'a4-editable-active' : ''
-          }`}
+          className="print-zoom-outer mx-auto"
+          style={
+            effectiveScale < 1
+              ? {
+                  width: `${Math.round(A4_WIDTH_PX * effectiveScale)}px`,
+                  height: paperHeight ? `${Math.ceil(paperHeight * effectiveScale)}px` : undefined,
+                  overflow: 'hidden',
+                }
+              : { width: 'fit-content' }
+          }
         >
-          {children}
+          <div
+            ref={paperWrapRef}
+            key={resetKey}
+            contentEditable={canEditContent && isEditing}
+            suppressContentEditableWarning
+            spellCheck={false}
+            onInput={() => {
+              if (canEditContent && isEditing) {
+                setHasDirectEdits(true)
+              }
+            }}
+            className={`print-zoom-inner w-fit origin-top-left rounded-lg shadow-2xl print:w-full print:rounded-none print:shadow-none ${
+              canEditContent && isEditing ? 'a4-editable-active' : ''
+            }`}
+            style={
+              effectiveScale < 1
+                ? { transform: `scale(${effectiveScale})` }
+                : undefined
+            }
+          >
+            {children}
+          </div>
         </div>
       </div>
     </div>

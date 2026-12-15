@@ -270,7 +270,7 @@ export function SptplModule({
   return (
     <div className="stagger-children space-y-6">
       {/* GENERATOR CONTROL PANEL */}
-      <section className="surface-card rounded-2xl p-5 sm:p-6">
+      <section className="surface-card rounded-2xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
@@ -496,65 +496,130 @@ export function SptplModule({
               atau alihkan kategori ke {kategori === 'PNS' ? 'PPPK' : 'PNS'}.
             </div>
           ) : (
-            <div
-              className="overflow-x-auto rounded-xl"
-              style={{ border: '1px solid var(--separator)' }}
-            >
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead>
-                  <tr
-                    className="text-xs font-semibold"
+            <>
+              {/* Mobile Cards View (Zero sideways scroll on HP) */}
+              <div className="space-y-2.5 md:hidden">
+                {pulledEntries.map((row, index) => (
+                  <div
+                    key={`mobile-${row.pegawai_id}-${row.laporan_id}`}
+                    className="rounded-xl p-3.5"
                     style={{
                       backgroundColor: 'var(--surface-secondary)',
-                      color: 'var(--ink-secondary)',
-                      borderBottom: '1px solid var(--separator)',
+                      border: '1px solid var(--separator)',
                     }}
                   >
-                    <th className="px-3 py-2.5 text-center">No.</th>
-                    <th className="px-3 py-2.5">Nama / NIP</th>
-                    <th className="px-3 py-2.5 text-center">Gol</th>
-                    <th className="px-3 py-2.5">Jabatan</th>
-                    <th className="px-3 py-2.5 text-center">Jumlah Jam</th>
-                    <th className="px-3 py-2.5">Uraian Pekerjaan Lembur</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y" style={{ borderColor: 'var(--separator)' }}>
-                  {pulledEntries.map((row, index) => (
-                    <tr key={`${row.pegawai_id}-${row.laporan_id}`}>
-                      <td className="px-3 py-3 text-center font-mono-tabular">{index + 1}</td>
-                      <td className="px-3 py-3">
-                        <div className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                          {row.nama}
-                        </div>
-                        <div className="font-mono-tabular text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                          NIP. {row.nip}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-center font-medium">
-                        {row.golongan}
-                      </td>
-                      <td className="px-3 py-3" style={{ color: 'var(--ink-secondary)' }}>
-                        {row.jabatan}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-center">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-start gap-2">
                         <span
-                          className="font-mono-tabular font-bold"
-                          style={{ color: 'var(--bps-blue)' }}
+                          className="font-mono-tabular mt-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md px-1 text-[11px] font-bold"
+                          style={{
+                            backgroundColor: 'var(--bps-blue-soft)',
+                            color: 'var(--bps-blue)',
+                          }}
+                        >
+                          {index + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold leading-snug" style={{ color: 'var(--ink-primary)' }}>
+                            {row.nama}
+                          </p>
+                          <p className="font-mono-tabular text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
+                            NIP. {row.nip} • Gol. {row.golongan}
+                          </p>
+                          <p className="text-[11px]" style={{ color: 'var(--ink-tertiary)' }}>
+                            {row.jabatan}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <span
+                          className="font-mono-tabular inline-block rounded-lg px-2 py-0.5 text-xs font-bold"
+                          style={{
+                            backgroundColor: 'var(--bps-blue-soft)',
+                            color: 'var(--bps-blue)',
+                          }}
                         >
                           {formatHoursLabel(row.jumlah_jam)}
                         </span>
-                        <div className="font-mono-tabular text-[11px]" style={{ color: 'var(--ink-tertiary)' }}>
+                        <p className="font-mono-tabular mt-0.5 text-[11px]" style={{ color: 'var(--ink-tertiary)' }}>
                           {row.jam_datang}–{row.jam_pulang ?? '—'}
-                        </div>
-                      </td>
-                      <td className="max-w-xs px-3 py-3 text-xs leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
-                        {row.uraian_pekerjaan || '—'}
-                      </td>
+                        </p>
+                      </div>
+                    </div>
+                    <p
+                      className="mt-2 pt-2 text-xs leading-relaxed"
+                      style={{
+                        borderTop: '1px solid var(--separator)',
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
+                      {row.uraian_pekerjaan || '—'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop / Tablet 6-Column Official Preview Table */}
+              <div
+                className="hidden overflow-x-auto rounded-xl md:block"
+                style={{ border: '1px solid var(--separator)' }}
+              >
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead>
+                    <tr
+                      className="text-xs font-semibold"
+                      style={{
+                        backgroundColor: 'var(--surface-secondary)',
+                        color: 'var(--ink-secondary)',
+                        borderBottom: '1px solid var(--separator)',
+                      }}
+                    >
+                      <th className="px-3 py-2.5 text-center">No.</th>
+                      <th className="px-3 py-2.5">Nama / NIP</th>
+                      <th className="px-3 py-2.5 text-center">Gol</th>
+                      <th className="px-3 py-2.5">Jabatan</th>
+                      <th className="px-3 py-2.5 text-center">Jumlah Jam</th>
+                      <th className="px-3 py-2.5">Uraian Pekerjaan Lembur</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y" style={{ borderColor: 'var(--separator)' }}>
+                    {pulledEntries.map((row, index) => (
+                      <tr key={`${row.pegawai_id}-${row.laporan_id}`}>
+                        <td className="px-3 py-3 text-center font-mono-tabular">{index + 1}</td>
+                        <td className="px-3 py-3">
+                          <div className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                            {row.nama}
+                          </div>
+                          <div className="font-mono-tabular text-xs" style={{ color: 'var(--ink-secondary)' }}>
+                            NIP. {row.nip}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-center font-medium">
+                          {row.golongan}
+                        </td>
+                        <td className="px-3 py-3" style={{ color: 'var(--ink-secondary)' }}>
+                          {row.jabatan}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-center">
+                          <span
+                            className="font-mono-tabular font-bold"
+                            style={{ color: 'var(--bps-blue)' }}
+                          >
+                            {formatHoursLabel(row.jumlah_jam)}
+                          </span>
+                          <div className="font-mono-tabular text-[11px]" style={{ color: 'var(--ink-tertiary)' }}>
+                            {row.jam_datang}–{row.jam_pulang ?? '—'}
+                          </div>
+                        </td>
+                        <td className="max-w-xs px-3 py-3 text-xs leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
+                          {row.uraian_pekerjaan || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
 
@@ -629,7 +694,7 @@ export function SptplModule({
       </section>
 
       {/* ARSIP SPTPL TERSIMPAN (`sptpl_arsip`) */}
-      <section className="surface-card rounded-2xl p-5 sm:p-6">
+      <section className="surface-card rounded-2xl p-4 sm:p-6">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <Archive className="h-5 w-5" style={{ color: 'var(--ink-secondary)' }} aria-hidden="true" />
@@ -684,12 +749,12 @@ export function SptplModule({
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(arsip)}
                       aria-label={`Hapus arsip SPTPL ${arsip.nomor_surat}`}
-                      className="btn-icon-danger flex h-10 w-10 items-center justify-center rounded-xl"
+                      className="btn-icon-danger flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                       style={{
                         backgroundColor: 'var(--surface-solid)',
                         color: 'var(--bps-red)',
@@ -713,7 +778,7 @@ export function SptplModule({
                           arsip.id
                         )
                       }
-                      className="btn-secondary"
+                      className="btn-secondary min-h-[40px] flex-1 px-3 py-2 text-xs sm:flex-none sm:text-sm"
                     >
                       <FileDown className="h-4 w-4" aria-hidden="true" />
                       <span>
@@ -731,7 +796,7 @@ export function SptplModule({
                           daftarPegawai: entries,
                         })
                       }
-                      className="btn-secondary"
+                      className="btn-secondary min-h-[40px] flex-1 px-3 py-2 text-xs sm:flex-none sm:text-sm"
                     >
                       <Printer className="h-4 w-4" aria-hidden="true" />
                       <span>Cetak PDF</span>
@@ -775,7 +840,7 @@ export function SptplModule({
         inlineEditor={
           printData ? (
             <>
-              <label className="flex min-w-[260px] flex-1 items-center gap-2 text-xs font-semibold">
+              <label className="flex w-full flex-col gap-1 text-xs font-semibold sm:min-w-[240px] sm:flex-1 sm:flex-row sm:items-center sm:gap-2">
                 <span className="shrink-0" style={{ color: 'var(--ink-secondary)' }}>
                   Edit Nomor Surat:
                 </span>
@@ -788,12 +853,12 @@ export function SptplModule({
                     setNomorSurat(next)
                   }}
                   aria-label="Edit Nomor Surat SPTPL langsung sebelum cetak atau unduh Word"
-                  className="input-hig font-mono-tabular min-h-[36px] py-1.5 text-xs"
+                  className="input-hig font-mono-tabular min-h-[38px] py-1.5 text-sm sm:min-h-[36px] sm:text-xs"
                 />
               </label>
-              <label className="flex items-center gap-2 text-xs font-semibold">
+              <label className="flex w-full items-center gap-2 text-xs font-semibold sm:w-auto">
                 <span className="shrink-0" style={{ color: 'var(--ink-secondary)' }}>
-                  Tanggal Surat:
+                  Tanggal:
                 </span>
                 <input
                   type="date"
@@ -813,7 +878,7 @@ export function SptplModule({
                     setNomorSurat((prev) => syncNomorSuratYear(prev, nextDate))
                   }}
                   aria-label="Edit Tanggal Surat SPTPL"
-                  className="input-hig min-h-[36px] w-auto py-1.5 text-xs"
+                  className="input-hig min-h-[38px] flex-1 py-1.5 text-sm sm:min-h-[36px] sm:w-auto sm:flex-none sm:text-xs"
                 />
               </label>
             </>

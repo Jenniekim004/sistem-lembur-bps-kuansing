@@ -6,6 +6,14 @@ export const metadata: Metadata = {
   title: 'SIJALUR — Sistem Informasi Jadwal & Administrasi Lembur | BPS Kabupaten Kuantan Singingi',
   description:
     'Sistem Informasi Jadwal & Administrasi Lembur (SIJALUR) Badan Pusat Statistik Kabupaten Kuantan Singingi — Absensi Lembur, Laporan PDF/Excel, Form Permintaan, SPKL, dan SPTPL.',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'SIJALUR',
+  },
+  formatDetection: {
+    telephone: false,
+  },
   icons: {
     icon: '/logo-bps.png',
     shortcut: '/logo-bps.png',

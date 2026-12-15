@@ -246,7 +246,7 @@ export function RequestModule({
   return (
     <div className="stagger-children space-y-6">
       {/* FORM PERMINTAAN LEMBUR */}
-      <form onSubmit={handleSubmit} className="surface-card rounded-2xl p-5 sm:p-6">
+      <form onSubmit={handleSubmit} className="surface-card rounded-2xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
@@ -603,7 +603,7 @@ export function RequestModule({
       </form>
 
       {/* RIWAYAT PERMINTAAN LEMBUR */}
-      <section className="surface-card rounded-2xl p-5 sm:p-6">
+      <section className="surface-card rounded-2xl p-4 sm:p-6">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold" style={{ color: 'var(--ink-primary)' }}>
@@ -686,12 +686,12 @@ export function RequestModule({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:flex-wrap">
                     <button
                       type="button"
                       disabled={downloadingWordId === item.id}
                       onClick={() => handleDownloadWord(item)}
-                      className="btn-secondary"
+                      className="btn-secondary min-h-[40px] flex-1 px-3 py-2 text-xs sm:flex-none sm:text-sm"
                     >
                       <FileDown className="h-4 w-4" aria-hidden="true" />
                       <span>
@@ -701,10 +701,10 @@ export function RequestModule({
                     <button
                       type="button"
                       onClick={() => setPrintTarget(item)}
-                      className="btn-secondary"
+                      className="btn-secondary min-h-[40px] flex-1 px-3 py-2 text-xs sm:flex-none sm:text-sm"
                     >
                       <Printer className="h-4 w-4" aria-hidden="true" />
-                      <span>Cetak Form PDF</span>
+                      <span>Cetak PDF</span>
                     </button>
                     {isAdmin && (
                       <button
@@ -713,7 +713,7 @@ export function RequestModule({
                         onClick={() => setDeleteTarget(item)}
                         aria-label={`Hapus permintaan lembur ${item.dari}`}
                         title="Hapus permintaan lembur dari database"
-                        className="btn-icon-danger flex h-10 w-10 items-center justify-center rounded-xl"
+                        className="btn-icon-danger flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                         style={{
                           backgroundColor: 'var(--surface-solid)',
                           color: 'var(--bps-red)',

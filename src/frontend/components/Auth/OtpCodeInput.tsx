@@ -141,7 +141,7 @@ export function OtpCodeInput({
             onKeyDown={(e) => handleKeyDown(index, e)}
             onPaste={handlePaste}
             onFocus={(e) => e.currentTarget.select()}
-            className="font-mono-tabular h-12 w-10 rounded-xl text-center text-xl font-bold outline-none transition-all duration-200 sm:h-13 sm:w-11 sm:text-2xl"
+            className="font-mono-tabular h-11 w-9 rounded-xl text-center text-lg font-bold outline-none transition-all duration-200 min-[380px]:h-12 min-[380px]:w-10 min-[380px]:text-xl sm:h-13 sm:w-11 sm:text-2xl"
             style={{
               backgroundColor: 'var(--surface-solid)',
               color: 'var(--ink-primary)',

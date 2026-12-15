@@ -53,7 +53,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className={`no-print fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs ${
+      className={`no-print fixed inset-0 z-50 flex items-end justify-center p-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] backdrop-blur-xs sm:items-center sm:p-4 ${
         closing ? 'animate-backdrop-out pointer-events-none' : 'animate-backdrop-in'
       }`}
       style={{ backgroundColor: 'rgba(12, 18, 29, 0.48)' }}
@@ -62,7 +62,7 @@ export function ConfirmDialog({
       aria-labelledby="confirm-dialog-title"
     >
       <div
-        className={`liquid-glass-elevated w-full max-w-md rounded-2xl p-6 ${
+        className={`liquid-glass-elevated w-full max-w-md rounded-3xl p-5 sm:rounded-2xl sm:p-6 ${
           closing ? 'animate-modal-out' : 'animate-modal-in'
         }`}
       >
@@ -101,14 +101,14 @@ export function ConfirmDialog({
           </button>
         </div>
 
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onCancel} className="btn-secondary">
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:mt-6 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onCancel} className="btn-secondary w-full sm:w-auto">
             Batal
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="btn-prominent"
+            className="btn-prominent w-full sm:w-auto"
             style={
               destructive
                 ? {

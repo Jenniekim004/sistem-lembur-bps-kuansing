@@ -259,9 +259,9 @@ export function AppShell({
         />
 
         {/* Floating Liquid Glass Top Toolbar */}
-        <header className="app-topbar no-print sticky top-0 z-20 px-3 pt-3 sm:px-5 lg:px-6">
-          <div className="liquid-glass mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 sm:px-4">
-            <div className="flex min-w-0 items-center gap-3">
+        <header className="app-topbar no-print sticky top-0 z-20 px-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] sm:px-5 sm:pt-3 lg:px-6">
+          <div className="liquid-glass mx-auto flex max-w-6xl items-center justify-between gap-2 rounded-2xl px-3 py-2 sm:gap-3 sm:px-4 sm:py-2.5">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setSidebarOpen((prev) => !prev)}
@@ -280,7 +280,7 @@ export function AppShell({
               </button>
 
               <div
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl p-1 lg:hidden"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl p-1 sm:h-10 sm:w-10 lg:hidden"
                 style={{
                   backgroundColor: 'rgba(255, 255, 255, 0.94)',
                   border: '1px solid rgba(15, 23, 42, 0.08)',
@@ -295,13 +295,19 @@ export function AppShell({
 
               <div className="min-w-0">
                 <h1
-                  className="truncate text-base font-semibold tracking-tight sm:text-lg"
+                  className="truncate text-[15px] font-bold tracking-tight sm:text-lg"
                   style={{ color: 'var(--ink-primary)' }}
                 >
                   {currentNav.label}
                 </h1>
                 <p
-                  className="hidden truncate text-xs sm:block"
+                  className="truncate text-[11px] font-medium md:hidden"
+                  style={{ color: 'var(--ink-secondary)' }}
+                >
+                  {activeUserLabel}
+                </p>
+                <p
+                  className="hidden truncate text-xs md:block"
                   style={{ color: 'var(--ink-secondary)' }}
                 >
                   {currentNav.subtitle}
@@ -309,8 +315,8 @@ export function AppShell({
               </div>
             </div>
 
-            {/* Active Session Pill + Connection Status + Logout */}
-            <div className="flex shrink-0 items-center gap-2">
+            {/* Active Session Pill + Theme Toggle + Logout */}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <span
                 className="hidden items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold md:inline-flex"
                 style={{
@@ -338,7 +344,7 @@ export function AppShell({
                 onClick={theme.cyclePreference}
                 title={theme.tooltip}
                 aria-label={theme.tooltip}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200"
+                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200"
                 style={{
                   backgroundColor: 'var(--surface-solid)',
                   color: 'var(--ink-primary)',
@@ -346,11 +352,11 @@ export function AppShell({
                 }}
               >
                 {theme.preference === 'auto' ? (
-                  <SunMoon className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
+                  <SunMoon className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
                 ) : theme.resolved === 'dark' ? (
-                  <Moon className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
+                  <Moon className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" style={{ color: 'var(--bps-blue)' }} aria-hidden="true" />
                 ) : (
-                  <Sun className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--bps-orange)' }} aria-hidden="true" />
+                  <Sun className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" style={{ color: 'var(--bps-orange)' }} aria-hidden="true" />
                 )}
                 <span className="hidden 2xl:inline">{theme.shortLabel}</span>
               </button>
@@ -359,21 +365,22 @@ export function AppShell({
                 type="button"
                 onClick={onSignOut}
                 title="Keluar dari akun aktif"
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors"
+                aria-label="Keluar dari akun aktif"
+                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors"
                 style={{
                   backgroundColor: 'var(--surface-solid)',
                   color: 'var(--ink-primary)',
                   border: '1px solid var(--separator-strong)',
                 }}
               >
-                <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <LogOut className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Keluar</span>
               </button>
             </div>
           </div>
         </header>
 
-        <main className="pb-safe-tab mx-auto w-full max-w-6xl flex-1 px-3 pt-4 sm:px-5 lg:px-6 lg:pt-5">
+        <main className="pb-safe-tab mx-auto w-full max-w-6xl flex-1 px-2.5 pt-3.5 sm:px-5 sm:pt-4 lg:px-6 lg:pt-5">
           <div key={activeTab} className="animate-view-enter">
             {children}
           </div>
@@ -387,10 +394,10 @@ export function AppShell({
       />
       <nav
         aria-label="Navigasi bawah"
-        className="no-print fixed bottom-0 left-0 right-0 z-30 px-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] lg:hidden"
+        className="no-print fixed bottom-0 left-0 right-0 z-30 pb-[max(0.6rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] lg:hidden"
       >
         <div
-          className={`liquid-glass mx-auto grid max-w-lg gap-0.5 rounded-3xl p-1 ${
+          className={`liquid-glass mx-auto grid max-w-lg gap-0.5 rounded-[24px] p-1 ${
             isAdmin ? 'grid-cols-5' : 'grid-cols-3'
           }`}
         >
@@ -403,7 +410,7 @@ export function AppShell({
                 type="button"
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className="nav-tab-btn relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5"
+                className="nav-tab-btn relative flex min-h-[50px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[18px] px-0.5 py-1.5"
                 style={{
                   backgroundColor: isActive ? 'var(--surface-selected)' : 'transparent',
                   color: isActive ? 'var(--bps-blue)' : 'var(--ink-secondary)',
@@ -411,8 +418,8 @@ export function AppShell({
               >
                 <span className="relative">
                   <Icon
-                    className="h-5 w-5"
-                    strokeWidth={isActive ? 2.25 : 1.75}
+                    className="h-[19px] w-[19px]"
+                    strokeWidth={isActive ? 2.3 : 1.8}
                     aria-hidden="true"
                   />
                   {item.id === 'admin' && pendingCount > 0 && (
@@ -424,7 +431,7 @@ export function AppShell({
                     </span>
                   )}
                 </span>
-                <span className="truncate text-[11px] font-semibold leading-tight">
+                <span className="w-full truncate text-center text-[10px] font-semibold leading-tight sm:text-[11px]">
                   {item.shortLabel}
                 </span>
               </button>

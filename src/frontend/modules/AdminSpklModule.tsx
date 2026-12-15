@@ -639,7 +639,7 @@ export function AdminSpklModule({
           </div>
 
           <div
-            className="inline-flex self-start rounded-xl p-1"
+            className="no-scrollbar flex w-full self-start overflow-x-auto rounded-xl p-1 sm:inline-flex sm:w-auto"
             style={{
               backgroundColor: 'var(--surface-secondary)',
               border: '1px solid var(--separator)',
@@ -652,7 +652,7 @@ export function AdminSpklModule({
               role="tab"
               aria-selected={subView === 'spkl'}
               onClick={() => setSubView('spkl')}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all"
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all sm:px-3.5"
               style={{
                 backgroundColor: subView === 'spkl' ? 'var(--surface-solid)' : 'transparent',
                 color: subView === 'spkl' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
@@ -667,7 +667,7 @@ export function AdminSpklModule({
               role="tab"
               aria-selected={subView === 'pegawai'}
               onClick={() => setSubView('pegawai')}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all"
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all sm:px-3.5"
               style={{
                 backgroundColor: subView === 'pegawai' ? 'var(--surface-solid)' : 'transparent',
                 color: subView === 'pegawai' ? 'var(--bps-blue)' : 'var(--ink-secondary)',
@@ -675,7 +675,7 @@ export function AdminSpklModule({
               }}
             >
               <Users className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Master Pegawai &amp; Kepala BPS</span>
+              <span>Master Pegawai</span>
             </button>
             {adminUser.isSuperAdmin && (
               <button
@@ -683,7 +683,7 @@ export function AdminSpklModule({
                 role="tab"
                 aria-selected={subView === 'superadmin'}
                 onClick={() => setSubView('superadmin')}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all"
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all sm:px-3.5"
                 style={{
                   backgroundColor:
                     subView === 'superadmin' ? 'var(--surface-solid)' : 'transparent',
@@ -693,7 +693,7 @@ export function AdminSpklModule({
                 }}
               >
                 <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reset 2FA (Super Admin)</span>
+                <span>Reset 2FA</span>
               </button>
             )}
           </div>
@@ -703,7 +703,7 @@ export function AdminSpklModule({
       {subView === 'spkl' ? (
         <>
           {/* Filter Pills */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
             {(
               [
                 { id: 'ALL', label: 'Semua Permintaan' },
@@ -718,7 +718,7 @@ export function AdminSpklModule({
                   key={f.id}
                   type="button"
                   onClick={() => setStatusFilter(f.id)}
-                  className="min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all"
+                  className="min-h-[38px] shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all"
                   style={{
                     background: active ? 'var(--accent-gradient)' : 'var(--surface-primary)',
                     color: active ? '#FFFFFF' : 'var(--ink-secondary)',
@@ -891,14 +891,14 @@ export function AdminSpklModule({
                         <span>Sertakan Halaman 2 (Lampiran Daftar Pegawai) saat cetak SPKL</span>
                       </label>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => setDeletePermintaanTarget(item)}
                           aria-label={`Hapus permintaan lembur ${item.dari}`}
                           title="Hapus permanen dari database"
-                          className="btn-icon-danger flex h-10 w-10 items-center justify-center rounded-xl"
+                          className="btn-icon-danger flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold sm:h-10 sm:w-10 sm:px-0"
                           style={{
                             backgroundColor: 'var(--surface-solid)',
                             color: 'var(--bps-red)',
@@ -906,6 +906,7 @@ export function AdminSpklModule({
                           }}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          <span className="sm:hidden">Hapus</span>
                         </button>
 
                         {item.status !== 'ditolak' && (
@@ -913,7 +914,7 @@ export function AdminSpklModule({
                             type="button"
                             disabled={isBusy}
                             onClick={() => setRejectTarget(item)}
-                            className="btn-secondary"
+                            className="btn-secondary min-h-[40px] px-3 py-2 text-xs sm:text-sm"
                             style={{ color: 'var(--bps-red)' }}
                           >
                             <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -925,7 +926,7 @@ export function AdminSpklModule({
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleApproveAndSave(item, false)}
-                          className="btn-secondary"
+                          className="btn-secondary min-h-[40px] px-3 py-2 text-xs sm:text-sm"
                           style={{ color: 'var(--bps-green)' }}
                         >
                           {item.status === 'disetujui' ? (
@@ -935,8 +936,8 @@ export function AdminSpklModule({
                           )}
                           <span>
                             {item.status === 'disetujui'
-                              ? 'Simpan Nomor SPKL'
-                              : 'Setujui Permintaan'}
+                              ? 'Simpan SPKL'
+                              : 'Setujui'}
                           </span>
                         </button>
 
@@ -944,7 +945,7 @@ export function AdminSpklModule({
                           type="button"
                           disabled={isBusy || downloadingWordId === item.id}
                           onClick={() => handleDownloadSpklWord(item, true)}
-                          className="btn-secondary"
+                          className="btn-secondary min-h-[40px] px-3 py-2 text-xs sm:text-sm"
                         >
                           <FileDown className="h-4 w-4" aria-hidden="true" />
                           <span>
@@ -956,7 +957,7 @@ export function AdminSpklModule({
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleApproveAndSave(item, true)}
-                          className="btn-prominent"
+                          className="btn-prominent col-span-2 min-h-[42px] text-xs sm:col-span-1 sm:text-sm"
                         >
                           <Printer className="h-4 w-4" aria-hidden="true" />
                           <span>Cetak SPKL</span>
@@ -1789,7 +1790,7 @@ export function AdminSpklModule({
       {/* MODAL EDIT PEGAWAI / KEPALA BPS (LIQUID GLASS — KHUSUS ADMIN) */}
       {editForm && (
         <div
-          className="no-print animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+          className="no-print animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xs sm:items-center sm:p-4"
           style={{ backgroundColor: 'rgba(12, 18, 29, 0.50)' }}
           role="dialog"
           aria-modal="true"
@@ -1797,7 +1798,7 @@ export function AdminSpklModule({
         >
           <form
             onSubmit={handleSaveEditPegawai}
-            className="liquid-glass-elevated animate-modal-in max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl p-6"
+            className="liquid-glass-elevated animate-modal-in max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl p-4 sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -2117,7 +2118,7 @@ export function AdminSpklModule({
         inlineEditor={
           printSpkl ? (
             <>
-              <label className="flex min-w-[260px] flex-1 items-center gap-2 text-xs font-semibold">
+              <label className="flex w-full flex-col gap-1 text-xs font-semibold sm:min-w-[240px] sm:flex-1 sm:flex-row sm:items-center sm:gap-2">
                 <span className="shrink-0" style={{ color: 'var(--ink-secondary)' }}>
                   Edit Nomor SPKL:
                 </span>
@@ -2130,12 +2131,12 @@ export function AdminSpklModule({
                     updateDraft(printSpkl.id, printSpkl, { nomor_spkl: next })
                   }}
                   aria-label="Edit Nomor Surat SPKL langsung sebelum cetak atau unduh Word"
-                  className="input-hig font-mono-tabular min-h-[36px] py-1.5 text-xs"
+                  className="input-hig font-mono-tabular min-h-[38px] py-1.5 text-sm sm:min-h-[36px] sm:text-xs"
                 />
               </label>
-              <label className="flex items-center gap-2 text-xs font-semibold">
+              <div className="flex w-full flex-wrap items-center gap-2 text-xs font-semibold sm:w-auto">
                 <span className="shrink-0" style={{ color: 'var(--ink-secondary)' }}>
-                  Tanggal SPKL:
+                  Tanggal:
                 </span>
                 <input
                   type="date"
@@ -2155,7 +2156,7 @@ export function AdminSpklModule({
                     })
                   }}
                   aria-label="Edit Tanggal Surat SPKL"
-                  className="input-hig min-h-[36px] w-auto py-1.5 text-xs"
+                  className="input-hig min-h-[38px] flex-1 py-1.5 text-sm sm:min-h-[36px] sm:w-auto sm:flex-none sm:text-xs"
                 />
                 <button
                   type="button"
@@ -2173,12 +2174,12 @@ export function AdminSpklModule({
                       nomor_spkl: syncedNomor,
                     })
                   }}
-                  className="btn-secondary !min-h-[36px] !px-2.5 !py-1 !text-xs"
+                  className="btn-secondary min-h-[38px] px-2.5 py-1 text-xs sm:min-h-[36px]"
                   title="Samakan Tanggal, Bulan, Tahun DIPA & Nomor SPKL ke hari ini"
                 >
                   Hari Ini
                 </button>
-              </label>
+              </div>
             </>
           ) : undefined
         }

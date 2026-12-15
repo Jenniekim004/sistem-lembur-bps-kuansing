@@ -94,6 +94,7 @@ export function TimePicker24({
   disabled = false,
 }: TimePicker24Props) {
   const [open, setOpen] = useState(false)
+  const [isMobileSheet, setIsMobileSheet] = useState(false)
   const [draftText, setDraftText] = useState(value)
   const [draftError, setDraftError] = useState(false)
   const [menuPos, setMenuPos] = useState<{
@@ -120,9 +121,15 @@ export function TimePicker24({
   const updatePosition = () => {
     const trigger = triggerRef.current
     if (!trigger) return
-    const rect = trigger.getBoundingClientRect()
     const viewportH = window.innerHeight
     const viewportW = window.innerWidth
+    if (viewportW < 640) {
+      setIsMobileSheet(true)
+      setMenuPos({ top: 0, left: 0, width: viewportW, openUpward: false })
+      return
+    }
+    setIsMobileSheet(false)
+    const rect = trigger.getBoundingClientRect()
     const popoverHeight = 344
     const spaceBelow = viewportH - rect.bottom - 12
     const spaceAbove = rect.top - 12
@@ -308,22 +315,39 @@ export function TimePicker24({
         menuPos &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            ref={menuRef}
-            role="dialog"
-            aria-label={ariaLabel}
-            className={`no-print fixed z-[90] ${
-              menuPos.openUpward ? 'animate-dropdown-up' : 'animate-dropdown-in'
-            }`}
-            style={{
-              left: `${menuPos.left}px`,
-              width: `${menuPos.width}px`,
-              ...(menuPos.openUpward
-                ? { bottom: `${window.innerHeight - menuPos.top}px` }
-                : { top: `${menuPos.top}px` }),
-            }}
-          >
-            <div className="dropdown-surface overflow-hidden rounded-2xl p-2.5">
+          <>
+            {isMobileSheet && (
+              <div
+                className="no-print animate-backdrop-in fixed inset-0 z-[89] backdrop-blur-xs"
+                style={{ backgroundColor: 'rgba(12, 18, 29, 0.42)' }}
+                onClick={() => setOpen(false)}
+                aria-hidden="true"
+              />
+            )}
+            <div
+              ref={menuRef}
+              role="dialog"
+              aria-label={ariaLabel}
+              className={`no-print fixed z-[90] ${
+                isMobileSheet
+                  ? 'inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] mx-auto max-w-sm animate-modal-in'
+                  : menuPos.openUpward
+                    ? 'animate-dropdown-up'
+                    : 'animate-dropdown-in'
+              }`}
+              style={
+                isMobileSheet
+                  ? undefined
+                  : {
+                      left: `${menuPos.left}px`,
+                      width: `${menuPos.width}px`,
+                      ...(menuPos.openUpward
+                        ? { bottom: `${window.innerHeight - menuPos.top}px` }
+                        : { top: `${menuPos.top}px` }),
+                    }
+              }
+            >
+            <div className="dropdown-surface overflow-hidden rounded-2xl p-3 sm:p-2.5">
               {/* Header: Format 24-Jam + Ketik Langsung + Info Waktu Indonesia */}
               <div
                 className="mb-2 flex items-center justify-between gap-2 pb-2"
@@ -347,7 +371,7 @@ export function TimePicker24({
                     placeholder="00:00"
                     maxLength={5}
                     aria-label="Ketik jam 24 jam (contoh 18:08)"
-                    className="font-mono-tabular w-[68px] rounded-lg px-2 py-1 text-center text-sm font-bold outline-none transition-colors"
+                    className="font-mono-tabular w-[74px] rounded-lg px-2 py-1 text-center text-base font-bold outline-none transition-colors sm:w-[68px] sm:text-sm"
                     style={{
                       backgroundColor: 'var(--surface-secondary)',
                       color: 'var(--ink-primary)',
@@ -511,7 +535,7 @@ export function TimePicker24({
                 <button
                   type="button"
                   onClick={handleSetNow}
-                  className="rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:bg-[var(--surface-hover)]"
+                  className="min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:bg-[var(--surface-hover)]"
                   style={{ color: 'var(--bps-blue)' }}
                 >
                   Jam Sekarang
@@ -519,14 +543,15 @@ export function TimePicker24({
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="rounded-xl px-3.5 py-1 text-xs font-semibold text-white transition-transform active:scale-95"
+                  className="min-h-[36px] rounded-xl px-4 py-1 text-xs font-semibold text-white transition-transform active:scale-95"
                   style={{ background: 'var(--accent-gradient)' }}
                 >
                   Selesai
                 </button>
               </div>
             </div>
-          </div>,
+          </div>
+          </>,
           document.body
         )}
     </>

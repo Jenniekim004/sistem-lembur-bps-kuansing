@@ -816,10 +816,10 @@ export function AttendanceModule({
       {verifiedPegawai && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* LEFT COLUMN (5 cols): SIGNATURE CHRONOMETER & AUTO-CALCULATOR */}
-          <div className="space-y-5 lg:col-span-5">
-            <section className="surface-card rounded-2xl p-5">
+          <div className="space-y-4 sm:space-y-5 lg:col-span-5">
+            <section className="surface-card rounded-2xl p-4 sm:p-5">
               {/* Live Institutional Chronometer Header */}
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-3 min-[390px]:flex-row min-[390px]:items-start min-[390px]:justify-between">
                 <div>
                   <span
                     className="text-[11px] font-semibold uppercase tracking-wider"
@@ -828,13 +828,13 @@ export function AttendanceModule({
                     Waktu Saat Ini (WIB)
                   </span>
                   <div
-                    className="font-mono-tabular mt-0.5 text-3xl font-bold tracking-tight"
+                    className="font-mono-tabular mt-0.5 text-2xl font-bold tracking-tight sm:text-3xl"
                     style={{ color: 'var(--ink-primary)' }}
                   >
                     {nowClock}
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="min-[390px]:text-right">
                   <label
                     htmlFor="tanggal-lembur"
                     className="block text-[11px] font-semibold uppercase tracking-wider"
@@ -847,7 +847,7 @@ export function AttendanceModule({
                     type="date"
                     value={tanggal}
                     onChange={(e) => setTanggal(e.target.value)}
-                    className="input-hig mt-1 max-w-[165px] text-xs"
+                    className="input-hig mt-1 w-full min-[390px]:max-w-[168px] sm:text-xs"
                   />
                 </div>
               </div>
@@ -1489,12 +1489,12 @@ export function AttendanceModule({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">
                   <button
                     type="button"
                     disabled={!canSubmitReport}
                     onClick={handleSubmitReport}
-                    className="btn-prominent shrink-0"
+                    className="btn-prominent w-full shrink-0 sm:w-auto"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     <span>{saving ? 'Menyimpan...' : 'Simpan Laporan Lembur'}</span>

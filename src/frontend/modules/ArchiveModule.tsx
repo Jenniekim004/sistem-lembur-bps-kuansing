@@ -167,8 +167,8 @@ export function ArchiveModule({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative flex items-center">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative flex w-full items-center sm:w-auto">
               <Calendar
                 className="pointer-events-none absolute left-3 h-4 w-4"
                 style={{ color: 'var(--ink-tertiary)' }}
@@ -179,14 +179,14 @@ export function ArchiveModule({
                 value={filterDate}
                 onChange={(e) => setFilterDate(e.target.value)}
                 aria-label="Filter tanggal lembur"
-                className="input-hig pl-9 pr-3"
+                className="input-hig w-full pl-9 pr-3 sm:w-auto"
               />
               {filterDate && (
                 <button
                   type="button"
                   onClick={() => setFilterDate('')}
                   aria-label="Hapus filter tanggal"
-                  className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg"
+                  className="ml-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                   style={{
                     backgroundColor: 'var(--surface-secondary)',
                     color: 'var(--ink-secondary)',
@@ -198,7 +198,7 @@ export function ArchiveModule({
             </div>
 
             <div
-              className="inline-flex rounded-xl p-1"
+              className="grid w-full grid-cols-3 rounded-xl p-1 sm:inline-flex sm:w-auto"
               style={{
                 backgroundColor: 'var(--surface-secondary)',
                 border: '1px solid var(--separator)',
@@ -213,7 +213,7 @@ export function ArchiveModule({
                     key={opt}
                     type="button"
                     onClick={() => setFilterKategori(opt)}
-                    className="min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-all"
+                    className="min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold transition-all"
                     style={{
                       backgroundColor: active ? 'var(--surface-solid)' : 'transparent',
                       color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
@@ -272,11 +272,11 @@ export function ArchiveModule({
               )}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             <button
               type="button"
               onClick={() => setSelectedIds([])}
-              className="btn-secondary"
+              className="btn-secondary min-h-[40px] px-3 py-2 text-xs sm:text-sm"
             >
               Batal Pilih
             </button>
@@ -285,7 +285,7 @@ export function ArchiveModule({
                 type="button"
                 disabled={deleting}
                 onClick={() => setDeleteTargets(selectedItems)}
-                className="btn-secondary"
+                className="btn-secondary min-h-[40px] px-3 py-2 text-xs sm:text-sm"
                 style={{ color: 'var(--bps-red)' }}
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -296,7 +296,7 @@ export function ArchiveModule({
               type="button"
               disabled={!selectedSingleEmployee || exportingKey === 'batch'}
               onClick={() => handleExportExcel(selectedItems, 'batch')}
-              className="btn-secondary"
+              className="btn-secondary col-span-2 min-h-[40px] px-3 py-2 text-xs sm:col-span-1 sm:text-sm"
               style={{ color: 'var(--bps-green)' }}
             >
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
@@ -308,7 +308,7 @@ export function ArchiveModule({
               type="button"
               disabled={!selectedSingleEmployee}
               onClick={() => setPrintBatch(selectedItems)}
-              className="btn-prominent"
+              className="btn-prominent col-span-2 min-h-[40px] px-3 py-2 text-xs sm:col-span-1 sm:text-sm"
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
               <span>Cetak PDF Gabungan</span>
@@ -581,16 +581,16 @@ export function ArchiveModule({
                   )}
 
                   <div
-                    className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3"
+                    className="mt-3 flex flex-col gap-2.5 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
                     style={{ borderTop: '1px solid var(--separator)' }}
                   >
                     <LaporanStatusBadge status={item.status} />
-                    <div className="flex items-center gap-2">
+                    <div className="flex w-full items-center gap-2 sm:w-auto">
                       <button
                         type="button"
                         disabled={exportingKey === item.id}
                         onClick={() => handleExportExcel([item], item.id)}
-                        className="btn-secondary"
+                        className="btn-secondary min-h-[40px] flex-1 px-3 py-2 text-xs sm:flex-none sm:text-sm"
                         style={{ color: 'var(--bps-green)' }}
                       >
                         <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
@@ -599,7 +599,7 @@ export function ArchiveModule({
                       <button
                         type="button"
                         onClick={() => setPrintBatch([item])}
-                        className="btn-secondary"
+                        className="btn-secondary min-h-[40px] flex-1 px-3 py-2 text-xs sm:flex-none sm:text-sm"
                       >
                         <Printer className="h-4 w-4" aria-hidden="true" />
                         <span>PDF</span>
@@ -610,7 +610,7 @@ export function ArchiveModule({
                           disabled={deleting}
                           onClick={() => setDeleteTargets([item])}
                           aria-label={`Hapus laporan ${item.nama_pegawai}`}
-                          className="btn-icon-danger flex h-10 w-10 items-center justify-center rounded-xl"
+                          className="btn-icon-danger flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                           style={{
                             backgroundColor: 'var(--surface-solid)',
                             color: 'var(--bps-red)',

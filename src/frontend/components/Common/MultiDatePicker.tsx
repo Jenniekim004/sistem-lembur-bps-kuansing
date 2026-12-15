@@ -234,7 +234,7 @@ export function MultiDatePicker({ selectedDates, onChange }: MultiDatePickerProp
         <div className="grid grid-cols-7 gap-1">
           {calendarCells.map((cell, i) => {
             if (!cell) {
-              return <div key={`empty-${i}`} className="h-9" />
+              return <div key={`empty-${i}`} className="h-10 sm:h-9" />
             }
             const isSelected = selectedSet.has(cell.iso)
             const isToday = cell.iso === todayIso
@@ -245,7 +245,7 @@ export function MultiDatePicker({ selectedDates, onChange }: MultiDatePickerProp
                 onClick={() => toggleDate(cell.iso)}
                 aria-pressed={isSelected}
                 aria-label={`${getHariIndonesia(cell.iso)}, ${formatTanggalIndonesia(cell.iso)}`}
-                className="relative flex h-9 items-center justify-center rounded-xl text-xs font-semibold transition-all duration-150 ease-out"
+                className="relative flex h-10 items-center justify-center rounded-xl text-xs font-semibold transition-all duration-150 ease-out sm:h-9"
                 style={{
                   background: isSelected
                     ? 'var(--accent-gradient)'

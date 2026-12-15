@@ -184,9 +184,11 @@ html {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
   background-color: var(--surface-canvas);
   color: var(--ink-primary);
   text-size-adjust: 100%;
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -194,7 +196,7 @@ body {
   min-height: 100dvh;
   background-color: var(--surface-canvas);
   background-image: var(--ambient-mesh);
-  background-attachment: fixed;
+  background-attachment: scroll;
   color: var(--ink-primary);
   font-size: 16px;
   line-height: 1.45;
@@ -204,9 +206,29 @@ body {
 
 @media (min-width: 1024px) {
   body {
+    background-attachment: fixed;
     font-size: 14px;
     line-height: 1.45;
   }
+}
+
+/* Eliminates 300ms mobile double-tap zoom delay on interactive controls */
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Clean horizontal scroll strip for mobile tabs/filters */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .font-mono-tabular {
@@ -732,12 +754,14 @@ body {
 
   .input-hig {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     background-color: var(--surface-solid);
     color: var(--ink-primary);
     border: 1px solid var(--separator-strong);
     border-radius: 13px;
     padding: 0.625rem 0.875rem;
-    font-size: 0.9375rem;
+    font-size: 1rem; /* 16px on mobile prevents iOS Safari auto-zoom on focus */
     line-height: 1.4;
     min-height: 44px;
     transition:
@@ -746,11 +770,22 @@ body {
       background-color 240ms ease;
   }
 
+  /* Prevent iOS Safari date input from expanding past mobile containers */
+  input[type="date"].input-hig {
+    -webkit-appearance: none;
+    appearance: none;
+    min-height: 44px;
+  }
+
   @media (min-width: 1024px) {
     .input-hig {
       font-size: 0.875rem;
       min-height: 40px;
       padding: 0.5rem 0.8rem;
+    }
+
+    input[type="date"].input-hig {
+      min-height: 40px;
     }
   }
 
@@ -1171,6 +1206,16 @@ body {
     margin: 0 !important;
     overflow: visible !important;
     inset: auto !important;
+  }
+
+  .print-zoom-outer,
+  .print-zoom-inner {
+    width: 100% !important;
+    height: auto !important;
+    transform: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
   }
 
   .a4-paper {
