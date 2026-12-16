@@ -1238,6 +1238,12 @@ textarea {
   position: relative;
 }
 
+.a4-paper.a4-paper-landscape {
+  width: 297mm;
+  min-height: 210mm;
+  padding: 10mm 11mm 10mm 11mm;
+}
+
 .a4-paper * {
   color: #000000;
   border-color: #000000;
@@ -1374,6 +1380,12 @@ textarea {
     border: none !important;
     border-radius: 0 !important;
     transform: none !important;
+  }
+
+  .a4-paper.a4-paper-landscape {
+    width: 297mm !important;
+    min-height: 209mm !important;
+    padding: 10mm 11mm 10mm 11mm !important;
   }
 
   .a4-editable-active,

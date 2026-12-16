@@ -4,7 +4,7 @@ export type PermintaanStatus = 'menunggu' | 'disetujui' | 'ditolak'
 
 export type LaporanStatus = 'berlangsung' | 'selesai'
 
-export type NavTabId = 'absensi' | 'arsip' | 'permintaan' | 'admin' | 'sptpl'
+export type NavTabId = 'absensi' | 'arsip' | 'permintaan' | 'rekap' | 'admin' | 'sptpl'
 
 export interface Pegawai {
   id: string

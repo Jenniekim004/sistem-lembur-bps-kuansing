@@ -12,6 +12,7 @@ import { useAutoTheme } from '@frontend/hooks/useAutoTheme'
 import { AttendanceModule } from '@frontend/modules/AttendanceModule'
 import { ArchiveModule } from '@frontend/modules/ArchiveModule'
 import { RequestModule } from '@frontend/modules/RequestModule'
+import { RekapCeklisModule } from '@frontend/modules/RekapCeklisModule'
 import { AdminSpklModule } from '@frontend/modules/AdminSpklModule'
 import { SptplModule } from '@frontend/modules/SptplModule'
 import type {
@@ -277,6 +278,17 @@ export function SijalurApp() {
               pegawaiList={pegawaiList}
               permintaanList={permintaanList}
               kepalaBps={kepalaBps}
+              isAdmin={isAdmin}
+              onRefresh={refreshAllData}
+              onNotify={notify}
+            />
+          )}
+
+          {activeTab === 'rekap' && (
+            <RekapCeklisModule
+              pegawaiList={pegawaiList}
+              laporanList={laporanList}
+              loggedInPegawai={loggedInPegawai}
               isAdmin={isAdmin}
               onRefresh={refreshAllData}
               onNotify={notify}

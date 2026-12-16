@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import {
+  CalendarCheck2,
   Clock,
   FolderArchive,
   FilePlus2,
@@ -52,6 +53,14 @@ const NAV_ITEMS: NavItem[] = [
     subtitle: 'Form permintaan lembur Ketua Tim / Kasubbag & cetak PDF format resmi',
     group: 'pegawai',
     icon: FilePlus2,
+  },
+  {
+    id: 'rekap',
+    label: 'Rekap Ceklis',
+    shortLabel: 'Rekap',
+    subtitle: 'Rekap ceklis hari & jam lembur pegawai sesuai kalender hari libur',
+    group: 'pegawai',
+    icon: CalendarCheck2,
   },
   {
     id: 'admin',
@@ -398,7 +407,7 @@ export function AppShell({
       >
         <div
           className={`liquid-glass mx-auto grid max-w-lg gap-0.5 rounded-[24px] p-1 ${
-            isAdmin ? 'grid-cols-5' : 'grid-cols-3'
+            isAdmin ? 'grid-cols-6' : 'grid-cols-4'
           }`}
         >
           {visibleMobileNavs.map((item) => {
@@ -418,7 +427,7 @@ export function AppShell({
               >
                 <span className="relative">
                   <Icon
-                    className="h-[19px] w-[19px]"
+                    className={isAdmin ? 'h-[18px] w-[18px]' : 'h-[19px] w-[19px]'}
                     strokeWidth={isActive ? 2.3 : 1.8}
                     aria-hidden="true"
                   />
@@ -431,7 +440,11 @@ export function AppShell({
                     </span>
                   )}
                 </span>
-                <span className="w-full truncate text-center text-[10px] font-semibold leading-tight sm:text-[11px]">
+                <span
+                  className={`w-full truncate text-center font-semibold leading-tight ${
+                    isAdmin ? 'text-[9.5px] sm:text-[11px]' : 'text-[10px] sm:text-[11px]'
+                  }`}
+                >
                   {item.shortLabel}
                 </span>
               </button>

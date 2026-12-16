@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import {
+  CalendarPlus,
   Camera,
   CheckCircle2,
   Coffee,
@@ -17,6 +18,7 @@ import {
   UserCheck,
   SlidersHorizontal,
   Sparkles,
+  X,
 } from 'lucide-react'
 import {
   BPS_INFO,
@@ -32,6 +34,7 @@ import {
   formatHariTanggalIndonesia,
   formatHoursExcelStyle,
   formatMinutesShort,
+  formatMultipleDatesExcel,
   generateHourlySlotsFromRange,
   getCurrentTimeHHMM,
   getCurrentTimeHHMMSS,
@@ -39,6 +42,7 @@ import {
   isWeekendDate,
   minutesToHHMM,
   normalizeNip,
+  parseIsoDateLocal,
   parseTimeToMinutes,
   serializeKegiatanSlots,
 } from '@backend/services/overtime'
@@ -96,6 +100,9 @@ export function AttendanceModule({
 
   // Attendance & Report form states
   const [tanggal, setTanggal] = useState(() => getTodayIsoDate())
+  const [extraDates, setExtraDates] = useState<string[]>([])
+  const [showExtraDateInput, setShowExtraDateInput] = useState(false)
+  const [draftExtraDate, setDraftExtraDate] = useState('')
   const [activeLaporanId, setActiveLaporanId] = useState<string | null>(null)
   const [jamDatang, setJamDatang] = useState<string>('')
   const [jamPulang, setJamPulang] = useState<string>('')
@@ -107,9 +114,40 @@ export function AttendanceModule({
   const [fotoUrls, setFotoUrls] = useState<string[]>([])
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [lastSavedLaporan, setLastSavedLaporan] = useState<LaporanLembur | null>(null)
-  const [printLaporan, setPrintLaporan] = useState<LaporanLembur | null>(null)
+  const [lastSavedBatch, setLastSavedBatch] = useState<LaporanLembur[]>([])
+  const [printBatch, setPrintBatch] = useState<LaporanLembur[] | null>(null)
   const [editLaporan, setEditLaporan] = useState<LaporanLembur | null>(null)
+
+  const allSelectedDates = useMemo(
+    () => Array.from(new Set([tanggal, ...extraDates].filter(Boolean))).sort(),
+    [tanggal, extraDates]
+  )
+
+  const addNextConsecutiveDate = () => {
+    const latestIso = allSelectedDates[allSelectedDates.length - 1] || tanggal
+    const dt = parseIsoDateLocal(latestIso) ?? new Date()
+    dt.setDate(dt.getDate() + 1)
+    const nextIso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+    if (!allSelectedDates.includes(nextIso)) {
+      setExtraDates((prev) => Array.from(new Set([...prev, nextIso])).sort())
+    }
+  }
+
+  const handleAddCustomExtraDate = (iso: string) => {
+    if (!iso) return
+    if (iso === tanggal || extraDates.includes(iso)) {
+      setDraftExtraDate('')
+      setShowExtraDateInput(false)
+      return
+    }
+    setExtraDates((prev) => Array.from(new Set([...prev, iso])).sort())
+    setDraftExtraDate('')
+    setShowExtraDateInput(false)
+  }
+
+  const handleRemoveExtraDate = (iso: string) => {
+    setExtraDates((prev) => prev.filter((d) => d !== iso))
+  }
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -137,10 +175,11 @@ export function AttendanceModule({
     }
   }, [loggedInPegawai, pegawaiList, selectedPegawaiId, verifiedPegawai])
 
-  const handleExportSingleExcel = async (lap: LaporanLembur) => {
-    setExportingExcelId(lap.id)
+  const handleExportExcelBatch = async (items: LaporanLembur[], key: string) => {
+    if (items.length === 0) return
+    setExportingExcelId(key)
     try {
-      const fileName = await downloadLaporanLemburExcel([lap], {
+      const fileName = await downloadLaporanLemburExcel(items, {
         embedUploadedPhotos: true,
         kepalaBps,
       })
@@ -293,7 +332,8 @@ export function AttendanceModule({
       { id: 'slot-switch-1', jam_mulai: '09:00', jam_selesai: '10:00', uraian: '', output: '' },
     ])
     setFotoUrls([])
-    setLastSavedLaporan(null)
+    setExtraDates([])
+    setLastSavedBatch([])
     sessionStorage.removeItem(VERIFIED_PEGAWAI_KEY)
   }
 
@@ -552,34 +592,43 @@ export function AttendanceModule({
     setSaving(true)
     try {
       const serialized = serializeKegiatanSlots(validFilledSlots)
+      const targetDates = allSelectedDates.length > 0 ? allSelectedDates : [tanggal]
+      const savedRecords: LaporanLembur[] = []
 
-      const payload = {
-        pegawai_id: verifiedPegawai.id,
-        nama_pegawai: verifiedPegawai.nama,
-        nip_pegawai: verifiedPegawai.nip,
-        golongan: verifiedPegawai.golongan,
-        jabatan: verifiedPegawai.jabatan,
-        status_kepegawaian: verifiedPegawai.status_kepegawaian,
-        tanggal,
-        jam_datang: jamDatang,
-        jam_pulang: jamPulang,
-        potongan_istirahat_menit: calculation.breakDeductionMinutes,
-        durasi_menit: calculation.finalMinutes,
-        jumlah_jam: calculation.finalHours,
-        kode_akun: kodeAkun.trim(),
-        uraian_kegiatan: serialized.uraian_kegiatan,
-        output_dicapai: serialized.output_dicapai,
-        rincian_kegiatan: validFilledSlots,
-        foto_urls: fotoUrls,
-        status: 'selesai' as const,
+      for (const dateIso of targetDates) {
+        const payload = {
+          pegawai_id: verifiedPegawai.id,
+          nama_pegawai: verifiedPegawai.nama,
+          nip_pegawai: verifiedPegawai.nip,
+          golongan: verifiedPegawai.golongan,
+          jabatan: verifiedPegawai.jabatan,
+          status_kepegawaian: verifiedPegawai.status_kepegawaian,
+          tanggal: dateIso,
+          jam_datang: jamDatang,
+          jam_pulang: jamPulang,
+          potongan_istirahat_menit: calculation.breakDeductionMinutes,
+          durasi_menit: calculation.finalMinutes,
+          jumlah_jam: calculation.finalHours,
+          kode_akun: kodeAkun.trim(),
+          uraian_kegiatan: serialized.uraian_kegiatan,
+          output_dicapai: serialized.output_dicapai,
+          rincian_kegiatan: validFilledSlots,
+          foto_urls: fotoUrls,
+          status: 'selesai' as const,
+        }
+
+        const saved =
+          dateIso === tanggal && activeLaporanId
+            ? await repository.updateLaporanLembur(activeLaporanId, payload)
+            : await repository.createLaporanLembur(payload)
+        savedRecords.push(saved)
       }
 
-      const saved = activeLaporanId
-        ? await repository.updateLaporanLembur(activeLaporanId, payload)
-        : await repository.createLaporanLembur(payload)
-
-      setLastSavedLaporan(saved)
+      setLastSavedBatch(savedRecords)
       setActiveLaporanId(null)
+      setExtraDates([])
+      setShowExtraDateInput(false)
+      setDraftExtraDate('')
       setJamDatang('')
       setJamPulang('')
       setKegiatanSlots([
@@ -591,8 +640,12 @@ export function AttendanceModule({
 
       onNotify(
         'success',
-        'Laporan Hasil Lembur Tersimpan',
-        `Durasi ${calculation.formattedDuration} (${validFilledSlots.length} slot kegiatan) siap diekspor ke Excel & PDF.`
+        savedRecords.length > 1
+          ? `${savedRecords.length} Hari Laporan Lembur Tersimpan`
+          : 'Laporan Hasil Lembur Tersimpan',
+        savedRecords.length > 1
+          ? `Tanggal ${formatMultipleDatesExcel(targetDates)} (${calculation.formattedDuration}/hari) siap diekspor ke Excel, PDF, & Rekap Ceklis.`
+          : `Durasi ${calculation.formattedDuration} (${validFilledSlots.length} slot kegiatan) siap diekspor ke Excel & PDF.`
       )
     } catch (err) {
       onNotify(
@@ -768,8 +821,8 @@ export function AttendanceModule({
         </section>
       )}
 
-      {/* Banner Cetak Instan setelah laporan baru saja disimpan */}
-      {lastSavedLaporan && (
+      {/* Banner Cetak Instan setelah laporan baru saja disimpan (mendukung 1 hari & multi-hari) */}
+      {lastSavedBatch.length > 0 && (
         <div
           className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4"
           style={{ borderColor: 'var(--bps-green)' }}
@@ -783,43 +836,54 @@ export function AttendanceModule({
             </div>
             <div>
               <p className="text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                Laporan Hasil Lembur Berhasil Disimpan
+                {lastSavedBatch.length > 1
+                  ? `${lastSavedBatch.length} Hari Laporan Lembur Berhasil Disimpan`
+                  : 'Laporan Hasil Lembur Berhasil Disimpan'}
               </p>
               <p className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                {formatHariTanggalIndonesia(lastSavedLaporan.tanggal)} • {lastSavedLaporan.jam_datang}–
-                {lastSavedLaporan.jam_pulang} WIB ({lastSavedLaporan.jumlah_jam} Jam)
+                {lastSavedBatch.length > 1
+                  ? `${formatMultipleDatesExcel(lastSavedBatch.map((l) => l.tanggal))} • ${lastSavedBatch[0].jam_datang}–${lastSavedBatch[0].jam_pulang} WIB (${lastSavedBatch[0].jumlah_jam} Jam/hari)`
+                  : `${formatHariTanggalIndonesia(lastSavedBatch[0].tanggal)} • ${lastSavedBatch[0].jam_datang}–${lastSavedBatch[0].jam_pulang} WIB (${lastSavedBatch[0].jumlah_jam} Jam)`}
               </p>
             </div>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {lastSavedBatch.length === 1 && (
+              <button
+                type="button"
+                onClick={() => setEditLaporan(lastSavedBatch[0])}
+                className="btn-secondary flex-1 sm:flex-none"
+                style={{ color: 'var(--bps-blue)' }}
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                <span>Edit</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setEditLaporan(lastSavedLaporan)}
-              className="btn-secondary flex-1 sm:flex-none"
-              style={{ color: 'var(--bps-blue)' }}
-            >
-              <Pencil className="h-4 w-4" aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              disabled={exportingExcelId === lastSavedLaporan.id}
-              onClick={() => handleExportSingleExcel(lastSavedLaporan)}
+              disabled={exportingExcelId === 'last-saved-batch'}
+              onClick={() => handleExportExcelBatch(lastSavedBatch, 'last-saved-batch')}
               className="btn-secondary flex-1 sm:flex-none"
               style={{ color: 'var(--bps-green)' }}
             >
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
               <span>
-                {exportingExcelId === lastSavedLaporan.id ? 'Menyiapkan...' : 'Excel (.xlsx)'}
+                {exportingExcelId === 'last-saved-batch'
+                  ? 'Menyiapkan...'
+                  : lastSavedBatch.length > 1
+                    ? `Excel Gabungan (${lastSavedBatch.length} Hr)`
+                    : 'Excel (.xlsx)'}
               </span>
             </button>
             <button
               type="button"
-              onClick={() => setPrintLaporan(lastSavedLaporan)}
+              onClick={() => setPrintBatch(lastSavedBatch)}
               className="btn-prominent w-full sm:w-auto"
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
-              <span>Cetak Laporan PDF</span>
+              <span>
+                {lastSavedBatch.length > 1 ? 'Cetak PDF Gabungan' : 'Cetak Laporan PDF'}
+              </span>
             </button>
           </div>
         </div>
@@ -859,7 +923,11 @@ export function AttendanceModule({
                     id="tanggal-lembur"
                     type="date"
                     value={tanggal}
-                    onChange={(e) => setTanggal(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value
+                      setTanggal(next)
+                      setExtraDates((prev) => prev.filter((d) => d !== next))
+                    }}
                     className="input-hig mt-1 w-full min-[390px]:max-w-[168px] sm:text-xs"
                   />
                 </div>
@@ -877,8 +945,121 @@ export function AttendanceModule({
                       color: 'var(--bps-orange)',
                     }}
                   >
-                    Akhir Pekan (Sabtu/Minggu)
+                    Akhir Pekan
                   </span>
+                )}
+                {allSelectedDates.length > 1 && (
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[11px] font-bold"
+                    style={{
+                      backgroundColor: 'var(--bps-blue-soft)',
+                      color: 'var(--bps-blue)',
+                    }}
+                  >
+                    {allSelectedDates.length} Hari Lembur
+                  </span>
+                )}
+              </div>
+
+              {/* Multi-Date Overtime Extension (Untuk Lembur > 1 Hari dengan Kegiatan Sama) */}
+              <div
+                className="mt-3 rounded-xl p-2.5"
+                style={{
+                  backgroundColor: 'var(--surface-secondary)',
+                  border: '1px solid var(--separator)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span
+                    className="text-[11px] font-semibold"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    Lembur lebih dari 1 hari?
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={addNextConsecutiveDate}
+                      className="pill-btn inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--bps-blue-soft)',
+                        color: 'var(--bps-blue)',
+                      }}
+                      title="Tambahkan otomatis hari berikutnya (+1 hari)"
+                    >
+                      <Plus className="h-3 w-3" aria-hidden="true" />
+                      <span>+ Hari Berikutnya</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowExtraDateInput((prev) => !prev)}
+                      className="pill-btn inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--surface-solid)',
+                        color: 'var(--ink-primary)',
+                        border: '1px solid var(--separator-strong)',
+                      }}
+                      title="Pilih tanggal tambahan bebas dari kalender"
+                    >
+                      <CalendarPlus className="h-3 w-3" aria-hidden="true" />
+                      <span>Pilih Tanggal</span>
+                    </button>
+                  </div>
+                </div>
+
+                {showExtraDateInput && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      type="date"
+                      value={draftExtraDate}
+                      onChange={(e) => setDraftExtraDate(e.target.value)}
+                      aria-label="Pilih tanggal lembur tambahan"
+                      className="input-hig min-h-[36px] flex-1 py-1 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={!draftExtraDate}
+                      onClick={() => handleAddCustomExtraDate(draftExtraDate)}
+                      className="btn-prominent min-h-[36px] px-3 py-1 text-xs"
+                    >
+                      Tambah
+                    </button>
+                  </div>
+                )}
+
+                {extraDates.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="rounded-lg px-2 py-1 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--surface-solid)',
+                        color: 'var(--ink-secondary)',
+                        border: '1px solid var(--separator)',
+                      }}
+                    >
+                      Utama: {formatHariTanggalIndonesia(tanggal)}
+                    </span>
+                    {extraDates.map((d) => (
+                      <span
+                        key={d}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--bps-blue-soft)',
+                          color: 'var(--bps-blue)',
+                        }}
+                      >
+                        <span>{formatHariTanggalIndonesia(d)}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveExtraDate(d)}
+                          aria-label={`Hapus tanggal tambahan ${d}`}
+                          className="rounded-full p-0.5 hover:bg-black/10"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
 
@@ -1139,7 +1320,7 @@ export function AttendanceModule({
                             <button
                               type="button"
                               disabled={exportingExcelId === item.id}
-                              onClick={() => handleExportSingleExcel(item)}
+                              onClick={() => handleExportExcelBatch([item], item.id)}
                               className="btn-icon-accent flex h-8 w-8 items-center justify-center rounded-lg"
                               style={{
                                 backgroundColor: 'var(--bps-green-soft)',
@@ -1152,7 +1333,7 @@ export function AttendanceModule({
                             </button>
                             <button
                               type="button"
-                              onClick={() => setPrintLaporan(item)}
+                              onClick={() => setPrintBatch([item])}
                               className="btn-icon-accent flex h-8 w-8 items-center justify-center rounded-lg"
                               style={{
                                 backgroundColor: 'var(--surface-secondary)',
@@ -1523,7 +1704,13 @@ export function AttendanceModule({
                     className="btn-prominent w-full shrink-0 sm:w-auto"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    <span>{saving ? 'Menyimpan...' : 'Simpan Laporan Lembur'}</span>
+                    <span>
+                      {saving
+                        ? 'Menyimpan...'
+                        : allSelectedDates.length > 1
+                          ? `Simpan Laporan (${allSelectedDates.length} Hari)`
+                          : 'Simpan Laporan Lembur'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -1539,27 +1726,31 @@ export function AttendanceModule({
         isLiveSupabase={isLiveSupabase}
         onClose={() => setEditLaporan(null)}
         onSaved={async (updated) => {
-          if (lastSavedLaporan && lastSavedLaporan.id === updated.id) {
-            setLastSavedLaporan(updated)
-          }
+          setLastSavedBatch((prev) =>
+            prev.map((item) => (item.id === updated.id ? updated : item))
+          )
           await onRefresh()
         }}
         onNotify={onNotify}
       />
 
-      {/* A4 Print Preview Modal */}
+      {/* A4 Print Preview Modal (1 Hari & Gabungan Multi-Hari) */}
       <PrintModal
-        open={printLaporan !== null}
+        open={printBatch !== null && printBatch.length > 0}
         title="Laporan Hasil Lembur"
         subtitle={
-          printLaporan
-            ? `${printLaporan.nama_pegawai} • ${formatHariTanggalIndonesia(printLaporan.tanggal)}`
+          printBatch && printBatch.length > 0
+            ? printBatch.length > 1
+              ? `${printBatch[0].nama_pegawai} • ${formatMultipleDatesExcel(printBatch.map((l) => l.tanggal))}`
+              : `${printBatch[0].nama_pegawai} • ${formatHariTanggalIndonesia(printBatch[0].tanggal)}`
             : undefined
         }
         canEditContent={isAdmin}
-        onClose={() => setPrintLaporan(null)}
+        onClose={() => setPrintBatch(null)}
       >
-        {printLaporan && <LaporanLemburPrint laporan={printLaporan} kepalaBps={kepalaBps} />}
+        {printBatch && printBatch.length > 0 && (
+          <LaporanLemburPrint laporanList={printBatch} kepalaBps={kepalaBps} />
+        )}
       </PrintModal>
     </div>
   )

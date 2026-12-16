@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react'
 
-const A4_WIDTH_PX = 794 // 210mm at 96dpi
+const A4_PORTRAIT_WIDTH_PX = 794 // 210mm at 96dpi
+const A4_LANDSCAPE_WIDTH_PX = 1123 // 297mm at 96dpi
 
 interface PrintModalProps {
   open: boolean
@@ -27,6 +28,8 @@ interface PrintModalProps {
   inlineEditor?: ReactNode
   /** Khusus Admin: izinkan edit teks langsung pada kertas surat A4 sebelum cetak PDF */
   canEditContent?: boolean
+  /** Gunakan orientasi A4 Landscape (mis. untuk Rekap Ceklis 31 Hari) */
+  landscape?: boolean
   children: ReactNode
 }
 
@@ -40,8 +43,10 @@ export function PrintModal({
   wordButtonLabel = 'Unduh Word (.docx)',
   inlineEditor,
   canEditContent = false,
+  landscape = false,
   children,
 }: PrintModalProps) {
+  const targetPaperWidth = landscape ? A4_LANDSCAPE_WIDTH_PX : A4_PORTRAIT_WIDTH_PX
   const [isEditing, setIsEditing] = useState(false)
   const [hasDirectEdits, setHasDirectEdits] = useState(false)
   const [resetKey, setResetKey] = useState(0)
@@ -68,7 +73,8 @@ export function PrintModal({
     const updateMetrics = () => {
       const containerW = viewportRef.current?.clientWidth ?? window.innerWidth
       const availableW = Math.max(280, containerW - 24)
-      const nextScale = availableW < A4_WIDTH_PX ? Math.max(0.36, availableW / A4_WIDTH_PX) : 1
+      const nextScale =
+        availableW < targetPaperWidth ? Math.max(0.28, availableW / targetPaperWidth) : 1
       setFitScale(nextScale)
 
       if (paperWrapRef.current) {
@@ -95,7 +101,7 @@ export function PrintModal({
       ro?.disconnect()
       window.removeEventListener('resize', updateMetrics)
     }
-  }, [open, resetKey, isEditing])
+  }, [open, resetKey, isEditing, targetPaperWidth])
 
   const triggerSafePrint = () => {
     if (typeof document !== 'undefined') {
@@ -166,6 +172,9 @@ export function PrintModal({
       aria-modal="true"
       aria-label={`Pratinjau Cetak ${title}`}
     >
+      {landscape && (
+        <style>{`@media print { @page { size: A4 landscape; margin: 0mm; } }`}</style>
+      )}
       {/* Floating Liquid Glass Print Action Toolbar — hidden completely on @media print */}
       <div className="no-print animate-modal-in sticky top-0 z-20 px-2.5 pt-[max(0.65rem,env(safe-area-inset-top))] sm:px-6 sm:pt-4">
         <div className="liquid-glass-elevated mx-auto max-w-5xl rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3">
@@ -365,7 +374,7 @@ export function PrintModal({
           style={
             effectiveScale < 1
               ? {
-                  width: `${Math.round(A4_WIDTH_PX * effectiveScale)}px`,
+                  width: `${Math.round(targetPaperWidth * effectiveScale)}px`,
                   height: paperHeight ? `${Math.ceil(paperHeight * effectiveScale)}px` : undefined,
                   overflow: 'hidden',
                 }
